@@ -1,0 +1,23 @@
+# Next.js & Node
+node_modules/
+.next/
+out/
+build/
+*.tsbuildinfo
+
+# Environment (rahasia)
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Python / ML Service
+ml-service/venv/
+ml-service/.venv/
+__pycache__/
+*.py[cod]
+
+# File mentah lokal
+_reference/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,43 @@
+import { SensorPreset } from './types';
+
+export const SENSOR_PRESETS: SensorPreset[] = [
+  {
+    id: 'subur-optimal',
+    name: 'Tanah Subur Optimal',
+    description: 'Kondisi tanah ideal: NPK seimbang, pH netral, cocok untuk hampir semua tanaman hortikultura.',
+    icon: 'eco',
+    moisture: 65,
+    temperature: 26.5,
+    ph: 6.5,
+    ec: 1.2,
+    nitrogen: 42,
+    phosphorus: 38,
+    potassium: 45,
+  },
+  {
+    id: 'kering-asam',
+    name: 'Tanah Kering & Asam',
+    description: 'Kondisi kering, pH asam (5.2), Nitrogen rendah. Cocok untuk tanaman singkong atau ubi.',
+    icon: 'wb_sunny',
+    moisture: 32,
+    temperature: 31.0,
+    ph: 5.2,
+    ec: 0.6,
+    nitrogen: 12,
+    phosphorus: 20,
+    potassium: 28,
+  },
+  {
+    id: 'kekurangan-nitrogen',
+    name: 'Kurang Nitrogen (N)',
+    description: 'Nitrogen sangat rendah, perlu pupuk Urea segera. Kalium berlebih — tunda KCl.',
+    icon: 'warning',
+    moisture: 58,
+    temperature: 27.0,
+    ph: 6.8,
+    ec: 1.8,
+    nitrogen: 10,
+    phosphorus: 35,
+    potassium: 48,
+  },
+];
