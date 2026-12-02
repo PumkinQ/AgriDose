@@ -21,7 +21,7 @@ export default function TopNav() {
         {/* Logo */}
         <div className="flex items-center gap-6">
           <Link href="/dashboard" className="flex items-center">
-            <BrandLogo className="h-9 lg:h-10 w-auto" />
+            <BrandLogo size="md" surface="light" />
           </Link>
           <div className="hidden sm:block h-5 w-px bg-[#303B34]/12"></div>
           {/* Nav links */}

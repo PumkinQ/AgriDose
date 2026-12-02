@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import BrandLogo from './BrandLogo';
 
 export type SidebarSectionKey = 'dashboard' | 'pemetaan' | 'rekomendasi' | 'account';
 
@@ -32,14 +33,11 @@ export default function DashboardSidebar({
     <aside className="hidden lg:flex lg:w-64 lg:flex-col justify-between bg-[#153226] text-white p-5 shrink-0 lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto">
       <div>
         {/* Logo Agridose AI */}
-        <Link
-          href="/"
-          className="bg-white/95 rounded-xl px-3 py-2 flex items-center justify-center mb-7 hover:bg-white transition-colors"
-        >
-          <img
-            src="/images/logo-agridose.png"
-            alt="Agridose AI"
-            className="h-8 w-auto object-contain mix-blend-multiply select-none"
+        <Link href="/" className="block mb-7">
+          <BrandLogo
+            size="md"
+            surface="dark"
+            className="w-full hover:bg-white transition-colors"
           />
         </Link>
 

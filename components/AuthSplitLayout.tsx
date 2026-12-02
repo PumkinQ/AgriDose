@@ -2,6 +2,7 @@
 
 import { ReactNode } from 'react';
 import Link from 'next/link';
+import BrandLogo from './BrandLogo';
 
 interface AuthSplitLayoutProps {
   children: ReactNode;
@@ -26,17 +27,8 @@ export default function AuthSplitLayout({ children }: AuthSplitLayoutProps) {
         />
 
         <div className="relative z-10 max-w-md text-center text-white flex flex-col items-center">
-          <div className="bg-white/95 backdrop-blur-md rounded-2xl px-5 py-3 shadow-lg mb-6">
-            <img
-              src="/images/logo-agridose.png"
-              alt="Agridose AI"
-              className="h-10 w-auto object-contain mix-blend-multiply select-none"
-            />
-          </div>
-          <h2 className="text-3xl font-semibold tracking-tight text-white">
-            Agridose AI
-          </h2>
-          <p className="text-white/80 text-[15px] leading-relaxed mt-3">
+          <BrandLogo size="lg" surface="dark" className="mb-5 backdrop-blur-md shadow-lg" />
+          <p className="text-white/85 text-[15px] leading-relaxed">
             Platform pemupukan presisi dan pemetaan lahan berbasis sensor IoT &amp; AI untuk pertanian modern Indonesia.
           </p>
         </div>
@@ -69,11 +61,7 @@ export default function AuthSplitLayout({ children }: AuthSplitLayoutProps) {
           </Link>
 
           <Link href="/" className="lg:hidden inline-flex items-center">
-            <img
-              src="/images/logo-agridose.png"
-              alt="Agridose AI"
-              className="h-8 w-auto object-contain mix-blend-multiply select-none"
-            />
+            <BrandLogo size="sm" surface="light" />
           </Link>
         </div>
 

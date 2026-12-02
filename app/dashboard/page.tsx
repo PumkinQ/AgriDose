@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import BottomNav from '@/components/BottomNav';
+import BrandLogo from '@/components/BrandLogo';
 import DashboardSidebar from '@/components/DashboardSidebar';
 import PrintableSoilReport from '@/components/PrintableSoilReport';
 import PaymentSimulationModal from '@/components/PaymentSimulationModal';
@@ -430,11 +431,7 @@ export default function DashboardPage() {
         {/* ==================== 2. TOP HEADER MOBILE (< 1024px) ==================== */}
         <div className="lg:hidden sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#153226]/10 px-4 h-16 flex items-center justify-between">
           <Link href="/" className="inline-flex items-center">
-            <img
-              src="/images/logo-agridose.png"
-              alt="Agridose AI"
-              className="h-8 w-auto object-contain mix-blend-multiply select-none"
-            />
+            <BrandLogo size="sm" surface="light" />
           </Link>
           <button
             type="button"

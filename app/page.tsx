@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import BrandLogo from '@/components/BrandLogo';
 import PricingPackagesSection from '@/components/PricingPackagesSection';
 import Reveal from '@/components/Reveal';
 
@@ -95,11 +96,10 @@ export default function LandingPage() {
     <div className="min-h-screen bg-[#F7F6F2] text-[#2A342E] font-sans selection:bg-[#91AA82]/30">
       {/* ==================== 1. FIXED TRANSPARENT -> STICKY BLUR NAVBAR ==================== */}
       <header
-        className={`fixed top-0 inset-x-0 z-50 transition-all duration-300 ease-out ${
-          isScrolled
+        className={`fixed top-0 inset-x-0 z-50 transition-all duration-300 ease-out ${isScrolled
             ? 'bg-[#F7F6F2]/85 backdrop-blur-md border-b border-[#2A342E]/10 shadow-[0_4px_20px_rgba(23,51,38,0.06)] py-3'
             : 'bg-transparent border-b border-transparent shadow-none py-5'
-        }`}
+          }`}
       >
         <div className="max-w-7xl mx-auto px-6 lg:px-10 flex items-center justify-between gap-4">
           {/* Kiri: Logo Agridose AI */}
@@ -108,11 +108,7 @@ export default function LandingPage() {
             onClick={() => setActiveSection('beranda')}
             className="inline-flex items-center shrink-0"
           >
-            <img
-              src="/images/logo-agridose.png"
-              alt="Agridose AI"
-              className="h-9 sm:h-10 w-auto object-contain mix-blend-multiply select-none"
-            />
+            <BrandLogo size="md" surface="light" />
           </a>
 
           {/* Tengah (Desktop): Kapsul Gelap Navigasi */}
@@ -741,13 +737,7 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto px-6 lg:px-10 py-16 grid grid-cols-1 md:grid-cols-12 gap-10">
           {/* Kolom 1: Brand */}
           <div className="md:col-span-5">
-            <div className="inline-flex bg-[#F7F6F2] px-3.5 py-1.5 rounded-full mb-4">
-              <img
-                src="/images/logo-agridose.png"
-                alt="Agridose AI"
-                className="h-7 w-auto object-contain mix-blend-multiply select-none"
-              />
-            </div>
+            <BrandLogo size="md" surface="dark" className="mb-4" />
             <p className="text-sm text-[#F3EEDF]/75 leading-relaxed max-w-sm">
               Platform pemantauan tanah IoT ESP32 dan AI Random Forest untuk pemetaan lahan, takaran pupuk tepat, serta rekomendasi tanaman sesuai lahan Anda.
             </p>

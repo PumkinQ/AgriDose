@@ -84,10 +84,10 @@ export default function PrintableSoilReport({
       {/* ==================== KOP LAPORAN ==================== */}
       <header className="border-b-2 border-[#214D38] pb-4 mb-5">
         <div className="flex items-center justify-between gap-4">
-          <div>
-            <BrandLogo className="h-11 w-auto mb-1" />
+          <div className="flex flex-col items-start">
+            <BrandLogo size="print" surface="light" className="mb-1" />
             <p className="text-xs text-gray-600 font-medium">
-              Laporan Kondisi Tanah & Rekomendasi Tanam
+              Laporan Kondisi Tanah &amp; Rekomendasi Tanam
             </p>
           </div>
           <div className="text-right">
