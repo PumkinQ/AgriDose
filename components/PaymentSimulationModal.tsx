@@ -121,7 +121,7 @@ export default function PaymentSimulationModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="flex-1 h-12 rounded-full bg-[#1B2B23] hover:bg-[#214D38] text-white text-sm font-medium transition-colors"
+                  className="flex-1 h-12 rounded-xl bg-[#1B4332] hover:bg-[#153226] text-white text-sm font-medium transition-colors"
                 >
                   Lanjutkan di Halaman Ini
                 </button>
@@ -129,7 +129,7 @@ export default function PaymentSimulationModal({
                 <Link
                   href="/dashboard"
                   onClick={onClose}
-                  className="flex-1 h-12 rounded-full bg-[#1B2B23] hover:bg-[#214D38] text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors"
+                  className="flex-1 h-12 rounded-xl bg-[#1B4332] hover:bg-[#153226] text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors"
                 >
                   <span>Buka Dashboard Pro</span>
                   <span aria-hidden="true">&rarr;</span>
@@ -277,7 +277,7 @@ export default function PaymentSimulationModal({
               type="button"
               onClick={handleConfirmPayment}
               disabled={processing}
-              className="w-full h-12 rounded-full bg-[#1B2B23] hover:bg-[#214D38] text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+              className="w-full h-12 rounded-xl bg-[#1B4332] hover:bg-[#153226] text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
             >
               {processing ? (
                 <span>Memverifikasi Pembayaran...</span>

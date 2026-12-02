@@ -76,13 +76,13 @@ export default function ScanModal({ onClose, onComplete }: ScanModalProps) {
   if (cancelled) {
     return (
       <div className="fixed inset-0 z-50 bg-[#153226]/55 backdrop-blur-sm flex flex-col justify-end sm:justify-center sm:items-center sm:p-4">
-        <div className="bg-white rounded-t-2xl sm:rounded-2xl border border-[#153226]/12 px-6 pt-4 pb-8 text-center w-full sm:max-w-md">
+        <div className="bg-white rounded-t-2xl sm:rounded-2xl border border-[#153226]/8 shadow-[0_12px_40px_rgba(21,50,38,0.12)] px-6 pt-4 pb-8 text-center w-full sm:max-w-md">
           <div className="w-10 h-1 bg-[#153226]/20 rounded-full mx-auto mb-4 sm:hidden" />
           <p className="text-[18px] font-semibold text-[#153226] mb-4">Pengecekan Dibatalkan</p>
           <button
             type="button"
             onClick={onClose}
-            className="w-full h-12 rounded-xl border border-[#153226]/15 bg-[#F4F6F3] hover:bg-[#EAECE8] text-[#153226] text-[15px] font-semibold flex items-center justify-center gap-2 transition-colors"
+            className="w-full h-12 rounded-xl border border-[#153226]/15 bg-white hover:bg-[#F5F7F5] text-[#153226] text-[15px] font-semibold flex items-center justify-center gap-2 transition-colors"
           >
             <span>Tutup</span>
           </button>
@@ -98,11 +98,11 @@ export default function ScanModal({ onClose, onComplete }: ScanModalProps) {
       aria-modal="true"
       aria-labelledby="scan-modal-title"
     >
-      <div className="w-full sm:max-w-md bg-white rounded-t-2xl sm:rounded-2xl border border-[#153226]/12 px-6 pt-4 pb-7 flex flex-col text-center">
+      <div className="w-full sm:max-w-md bg-white rounded-t-2xl sm:rounded-2xl border border-[#153226]/8 shadow-[0_12px_40px_rgba(21,50,38,0.12)] px-6 pt-4 pb-7 flex flex-col text-center">
         <div className="w-10 h-1 bg-[#153226]/20 rounded-full mx-auto mb-4 sm:hidden" />
 
         {/* ESP32 Status Pill */}
-        <div className="text-[#153226] px-3.5 py-1 border border-[#153226]/15 bg-[#F4F6F3] rounded-full inline-flex items-center gap-2 mx-auto mb-3">
+        <div className="text-[#153226] px-3.5 py-1 border border-[#153226]/10 bg-[#F5F7F5] rounded-full inline-flex items-center gap-2 mx-auto mb-3">
           <span className="relative flex h-2 w-2">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#A8D663] opacity-80" />
             <span className="relative inline-flex rounded-full h-2 w-2 bg-[#214D38]" />
@@ -113,10 +113,10 @@ export default function ScanModal({ onClose, onComplete }: ScanModalProps) {
         <h2 id="scan-modal-title" className="text-[22px] font-semibold text-[#153226] tracking-tight mb-1">
           {isDone ? 'Pengecekan Selesai' : 'Sedang Membaca Tanah...'}
         </h2>
-        <p className="text-[14px] text-[#153226]/70 max-w-[290px] mx-auto">
+        <p className="text-[14px] text-[#153226]/70 max-w-[300px] mx-auto">
           {isDone
             ? 'Data tanah aktif dan rekomendasi berhasil diperbarui.'
-            : 'Mohon jaga posisi probe tetap stabil selama proses pembacaan.'}
+            : 'Mohon jaga posisi besi sensor tetap stabil selama proses pembacaan.'}
         </p>
 
         {/* Circular Progress Gauge */}
@@ -127,7 +127,7 @@ export default function ScanModal({ onClose, onComplete }: ScanModalProps) {
               cy="80"
               r="65"
               fill="transparent"
-              stroke="#F4F6F3"
+              stroke="#E9EEEB"
               strokeWidth="11"
             />
             <circle
@@ -144,11 +144,15 @@ export default function ScanModal({ onClose, onComplete }: ScanModalProps) {
             />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-            <span className="font-mono tabular-nums text-[30px] font-bold text-[#153226] tracking-tight leading-none">
+            <span
+              className={`font-mono tabular-nums text-[30px] font-bold tracking-tight leading-none ${
+                isDone ? 'text-[#1B4332]' : 'text-[#153226]'
+              }`}
+            >
               {progress}%
             </span>
             <span className="text-[11px] font-mono font-medium text-[#153226]/60 uppercase tracking-wider mt-1.5">
-              Titik Aktif
+              {isDone ? 'Selesai' : 'Titik Aktif'}
             </span>
           </div>
         </div>
@@ -168,11 +172,11 @@ export default function ScanModal({ onClose, onComplete }: ScanModalProps) {
             <div key={i} className="px-3.5 py-2.5 flex items-center gap-2.5 bg-white">
               {stepsDone[i] ? (
                 <svg
-                  className="w-4 h-4 text-[#214D38] shrink-0"
+                  className="w-4 h-4 text-[#1B4332] shrink-0"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth={2.2}
+                  strokeWidth={2.5}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   aria-hidden="true"
@@ -181,7 +185,7 @@ export default function ScanModal({ onClose, onComplete }: ScanModalProps) {
                 </svg>
               ) : (
                 <svg
-                  className="w-4 h-4 text-[#B58B58] shrink-0 animate-spin"
+                  className="w-4 h-4 text-[#1B4332] shrink-0 animate-spin"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
@@ -194,8 +198,8 @@ export default function ScanModal({ onClose, onComplete }: ScanModalProps) {
                 </svg>
               )}
               <span
-                className={`text-[14px] font-medium ${
-                  stepsDone[i] ? 'text-[#153226]' : 'text-[#704E22]'
+                className={`text-[14px] ${
+                  stepsDone[i] ? 'text-[#153226] font-semibold' : 'text-[#153226]/75 font-medium'
                 }`}
               >
                 {step.label}
@@ -205,7 +209,7 @@ export default function ScanModal({ onClose, onComplete }: ScanModalProps) {
         </div>
 
         {/* Tip */}
-        <div className="w-full py-2.5 px-3.5 rounded-xl bg-[#F4F6F3] border border-[#153226]/10 text-left mb-4">
+        <div className="w-full py-2.5 px-3.5 rounded-xl bg-[#F5F7F5] border border-[#153226]/8 text-left mb-4">
           <span className="text-[13px] text-[#153226]/80">
             Pastikan besi sensor menancap penuh di tanah yang agak lembab.
           </span>
@@ -215,7 +219,7 @@ export default function ScanModal({ onClose, onComplete }: ScanModalProps) {
         <button
           type="button"
           onClick={() => setCancelled(true)}
-          className="w-full h-12 rounded-xl border border-[#153226]/15 bg-[#F4F6F3] hover:bg-[#EAECE8] text-[#153226] text-[15px] font-semibold flex items-center justify-center gap-2 transition-colors"
+          className="w-full h-12 rounded-xl border border-[#153226]/15 bg-white hover:bg-[#F5F7F5] text-[#153226] text-[15px] font-semibold flex items-center justify-center gap-2 transition-colors"
         >
           <span>Batalkan Pengecekan</span>
         </button>

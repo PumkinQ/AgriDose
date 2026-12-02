@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import BrandLogo from './BrandLogo';
 
-export type SidebarSectionKey = 'dashboard' | 'pemetaan' | 'rekomendasi' | 'account';
+export type SidebarSectionKey = 'dashboard' | 'pemetaan' | 'rekomendasi' | 'pricing' | 'account';
 
 interface DashboardSidebarProps {
   activeItem: SidebarSectionKey;
@@ -30,7 +30,7 @@ export default function DashboardSidebar({
     }`;
 
   return (
-    <aside className="hidden lg:flex lg:w-64 lg:flex-col justify-between bg-[#153226] text-white p-5 shrink-0 lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto">
+    <aside className="hidden lg:flex print:hidden lg:w-64 lg:flex-col justify-between bg-[#153226] text-white p-5 shrink-0 lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto">
       <div>
         {/* Logo Agridose AI */}
         <Link href="/" className="block mb-7">
@@ -174,11 +174,15 @@ export default function DashboardSidebar({
 
           <Link
             href="/pricing"
-            className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-[15px] text-white/75 hover:text-white hover:bg-white/5 transition-colors"
+            className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-[15px] transition-colors ${
+              activeItem === 'pricing'
+                ? 'bg-white/10 text-white font-semibold border-l-[3px] border-[#A8D663]'
+                : 'text-white/75 hover:text-white hover:bg-white/5'
+            }`}
           >
             <span className="flex items-center gap-3">
               <svg
-                className="w-5 h-5 shrink-0 text-white/70"
+                className={`w-5 h-5 shrink-0 ${activeItem === 'pricing' ? 'text-[#A8D663]' : 'text-white/70'}`}
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
@@ -248,7 +252,7 @@ export default function DashboardSidebar({
           <p className="text-[13px] text-white/80 leading-snug mb-3.5">
             {activePresetName
               ? `Aktif: ${activePresetName}`
-              : 'Pindai 3 titik probe untuk perbarui data lahan sesi ini.'}
+              : 'Pindai 3 titik ujung sensor untuk perbarui data lahan sesi ini.'}
           </p>
           {onStartScan ? (
             <button

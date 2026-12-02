@@ -189,12 +189,22 @@ export default function InteractiveLandMap({
     tileLayerRef.current = satelliteLayer;
     featureLayerRef.current = featureGroup;
 
-    // Pastikan ukuran container terhitung benar di dalam modal
-    setTimeout(() => {
+    // Pastikan ukuran container terhitung benar di dalam modal maupun saat resize
+    const resizeTimer = setTimeout(() => {
       map.invalidateSize();
     }, 120);
 
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        map.invalidateSize();
+      });
+      resizeObserver.observe(container);
+    }
+
     return () => {
+      clearTimeout(resizeTimer);
+      resizeObserver?.disconnect();
       map.remove();
       mapRef.current = null;
       tileLayerRef.current = null;
@@ -357,209 +367,210 @@ export default function InteractiveLandMap({
       aria-modal="true"
       aria-labelledby="land-map-modal-title"
     >
-      <div className="bg-white rounded-2xl border border-[#153226]/15 w-full max-w-5xl max-h-[95vh] overflow-y-auto flex flex-col">
-        {/* Header Modal */}
-        <div className="px-5 py-4 border-b border-[#153226]/10 flex items-center justify-between gap-3">
-          <div>
-            <h2 id="land-map-modal-title" className="text-lg font-semibold text-[#153226]">
-              Pemetaan &amp; Ukur Lahan Interaktif
-            </h2>
-            <p className="text-xs sm:text-sm text-[#153226]/70">
-              Pilih lokasi lahan di peta satelit lalu tandai batas petak untuk menghitung luas m&sup2; dan cuaca lokal otomatis.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup peta interaktif"
-            className="w-9 h-9 rounded-full bg-[#F4F6F3] hover:bg-[#EAECE8] text-[#153226] flex items-center justify-center shrink-0 transition-colors"
-          >
-            <svg
-              className="w-4 h-4"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
+      <div className="w-full max-w-5xl max-h-[92vh] lg:h-[88vh] bg-white rounded-2xl flex flex-col overflow-y-auto lg:overflow-hidden shadow-2xl border border-[#153226]/10">
+        {/* Zona 1: Header + Kontrol Pencarian & Mode */}
+        <div className="shrink-0 border-b border-[#153226]/10">
+          <div className="px-5 py-3.5 border-b border-[#153226]/8 flex items-center justify-between gap-3">
+            <div>
+              <h2 id="land-map-modal-title" className="text-[17px] sm:text-lg font-semibold text-[#153226] tracking-tight">
+                Pemetaan &amp; Ukur Lahan Interaktif
+              </h2>
+              <p className="text-xs sm:text-[13px] text-[#153226]/65">
+                Pilih lokasi lahan di peta satelit lalu tandai batas petak untuk menghitung luas m&sup2; dan cuaca lokal otomatis.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup peta interaktif"
+              className="w-9 h-9 rounded-xl bg-[#F5F7F5] hover:bg-[#EAECE8] text-[#153226] flex items-center justify-center shrink-0 transition-colors"
             >
-              <path d="M18 6L6 18" />
-              <path d="M6 6l12 12" />
-            </svg>
-          </button>
+              <svg
+                className="w-4 h-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path d="M18 6L6 18" />
+                <path d="M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <div className="px-5 py-3.5 space-y-2.5">
+            {/* Kontrol Pencarian, Lokasi Cepat, GPS, & Toggle Peta */}
+            <div className="flex flex-col lg:flex-row gap-2.5 items-stretch lg:items-center justify-between">
+              <div className="relative flex-1">
+                <form onSubmit={handleSearch} className="flex items-center gap-2">
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Cari desa, kecamatan, atau kota (mis. Banyumas)..."
+                    aria-label="Cari nama daerah di Indonesia"
+                    className="flex-1 h-9 sm:h-10 px-4 rounded-xl bg-[#F5F7F5] border border-[#153226]/10 text-xs sm:text-sm text-[#173326] placeholder:text-[#153226]/45 outline-none focus:border-[#1B4332]/40 focus:bg-white transition-colors"
+                  />
+                  <button
+                    type="submit"
+                    disabled={searching}
+                    className="h-9 sm:h-10 px-4 rounded-xl bg-[#1B4332] hover:bg-[#153226] text-white text-xs sm:text-sm font-medium transition-colors shrink-0 disabled:opacity-60"
+                  >
+                    {searching ? 'Mencari...' : 'Cari'}
+                  </button>
+                </form>
+
+                {searchResults.length > 0 && (
+                  <div className="absolute left-0 right-0 top-11 z-[1000] bg-white rounded-xl border border-[#153226]/12 divide-y divide-[#153226]/10 overflow-hidden shadow-lg">
+                    {searchResults.map((res) => (
+                      <button
+                        key={res.id}
+                        type="button"
+                        onClick={() => handleSelectLocation(res)}
+                        className="w-full text-left px-4 py-2.5 text-xs sm:text-sm text-[#173326] hover:bg-[#F5F7F5] transition-colors"
+                      >
+                        {res.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Tombol Lokasi Cepat, GPS, & Toggle Layer */}
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                {QUICK_LOCATIONS.map((loc) => (
+                  <button
+                    key={loc.id}
+                    type="button"
+                    onClick={() => handleSelectLocation(loc)}
+                    className="h-9 px-3 rounded-xl bg-[#F5F7F5] hover:bg-[#EAECE8] text-xs font-medium text-[#173326] transition-colors"
+                  >
+                    {loc.id === 'purwokerto' ? 'Purwokerto' : 'Tabanan'}
+                  </button>
+                ))}
+
+                <button
+                  type="button"
+                  onClick={handleUseGps}
+                  className="h-9 px-3.5 rounded-xl bg-[#1B4332]/10 hover:bg-[#1B4332]/15 text-xs font-semibold text-[#153226] inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <span className="w-2 h-2 rounded-full bg-[#214D38]" aria-hidden="true" />
+                  <span>Lokasi Saya (GPS)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setBaseLayer((prev) => (prev === 'satellite' ? 'street' : 'satellite'))
+                  }
+                  className="h-9 px-3.5 rounded-xl bg-white hover:bg-[#F5F7F5] border border-[#153226]/15 text-xs font-medium text-[#173326] transition-colors"
+                >
+                  {baseLayer === 'satellite' ? 'Tampilan: Satelit' : 'Tampilan: Peta Jalan'}
+                </button>
+              </div>
+            </div>
+
+            {gpsStatus && (
+              <div className="text-xs text-[#153226]/80 bg-[#F5F7F5] border border-[#153226]/8 rounded-xl px-3.5 py-1.5">
+                {gpsStatus}
+              </div>
+            )}
+
+            {/* Pemilih Mode Pengukuran + Panduan Klik */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleModeChange('box')}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${
+                    drawMode === 'box'
+                      ? 'bg-[#1B4332] text-white'
+                      : 'bg-[#F5F7F5] text-[#173326] hover:bg-[#EAECE8]'
+                  }`}
+                >
+                  Mode Ukur Kotak (P &times; L)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleModeChange('polygon')}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${
+                    drawMode === 'polygon'
+                      ? 'bg-[#1B4332] text-white'
+                      : 'bg-[#F5F7F5] text-[#173326] hover:bg-[#EAECE8]'
+                  }`}
+                >
+                  Mode Tandai Sudut (Poligon)
+                </button>
+              </div>
+
+              <span className="text-xs text-[#153226]/65">
+                {drawMode === 'box'
+                  ? 'Klik 2 titik sudut berlawanan pada peta (geser pin untuk rapikan).'
+                  : 'Klik 3 titik sudut atau lebih mengikuti bentuk petak sawah.'}
+              </span>
+            </div>
+          </div>
         </div>
 
-        <div className="p-4 sm:p-5 space-y-4">
-          {/* Kontrol Pencarian, Lokasi Cepat, GPS, & Toggle Peta */}
-          <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
-            {/* Form Pencarian Nominatim */}
-            <div className="relative flex-1">
-              <form onSubmit={handleSearch} className="flex items-center gap-2">
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari desa, kecamatan, atau kota (mis. Banyumas)..."
-                  aria-label="Cari nama daerah di Indonesia"
-                  className="flex-1 h-10 px-4 rounded-full bg-[#F4F6F3] border border-[#153226]/12 text-sm text-[#153226] placeholder:text-[#153226]/45 outline-none focus:border-[#214D38]"
-                />
-                <button
-                  type="submit"
-                  disabled={searching}
-                  className="h-10 px-4 rounded-full bg-[#153226] hover:bg-[#214D38] text-white text-xs sm:text-sm font-medium transition-colors shrink-0 disabled:opacity-60"
-                >
-                  {searching ? 'Mencari...' : 'Cari'}
-                </button>
-              </form>
+        {/* Zona 2: Area Peta Leaflet */}
+        <div className="flex-1 min-h-[280px] sm:min-h-[340px] relative mx-5 my-2 rounded-xl overflow-hidden border border-[#153226]/10 bg-[#E8EFE4]">
+          <div ref={mapContainerRef} className="absolute inset-0 z-10" />
+        </div>
 
-              {searchResults.length > 0 && (
-                <div className="absolute left-0 right-0 top-11 z-[1000] bg-white rounded-xl border border-[#153226]/15 divide-y divide-[#153226]/10 overflow-hidden shadow-lg">
-                  {searchResults.map((res) => (
-                    <button
-                      key={res.id}
-                      type="button"
-                      onClick={() => handleSelectLocation(res)}
-                      className="w-full text-left px-4 py-2.5 text-xs sm:text-sm text-[#153226] hover:bg-[#F4F6F3] transition-colors"
-                    >
-                      {res.label}
-                    </button>
-                  ))}
-                </div>
-              )}
+        {/* Zona 3: Footer Ringkasan & Aksi */}
+        <div className="shrink-0 border-t border-[#153226]/10 bg-[#FAFBF9] px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-x-7 gap-y-2">
+            <div>
+              <span className="text-xs text-[#153226]/60 block">Dimensi Lahan</span>
+              <span className="font-mono tabular-nums text-sm sm:text-base font-bold text-[#153226]">
+                {metrics ? `± ${metrics.lengthM} m × ${metrics.widthM} m` : 'Belum ditandai'}
+              </span>
             </div>
-
-            {/* Tombol Lokasi Cepat, GPS, & Toggle Layer */}
-            <div className="flex flex-wrap items-center gap-2">
-              {QUICK_LOCATIONS.map((loc) => (
-                <button
-                  key={loc.id}
-                  type="button"
-                  onClick={() => handleSelectLocation(loc)}
-                  className="h-9 px-3 rounded-full bg-[#F4F6F3] hover:bg-[#EAECE8] border border-[#153226]/12 text-xs font-medium text-[#153226] transition-colors"
-                >
-                  {loc.id === 'purwokerto' ? 'Purwokerto' : 'Tabanan'}
-                </button>
-              ))}
-
-              <button
-                type="button"
-                onClick={handleUseGps}
-                className="h-9 px-3.5 rounded-full bg-[#214D38]/10 hover:bg-[#214D38]/20 border border-[#214D38]/25 text-xs font-semibold text-[#153226] inline-flex items-center gap-1.5 transition-colors"
-              >
-                <span className="w-2 h-2 rounded-full bg-[#214D38]" aria-hidden="true" />
-                <span>Lokasi Saya (GPS)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setBaseLayer((prev) => (prev === 'satellite' ? 'street' : 'satellite'))
-                }
-                className="h-9 px-3.5 rounded-full bg-white hover:bg-[#F4F6F3] border border-[#153226]/20 text-xs font-medium text-[#153226] transition-colors"
-              >
-                {baseLayer === 'satellite' ? 'Tampilan: Satelit' : 'Tampilan: Peta Jalan'}
-              </button>
+            <div>
+              <span className="text-xs text-[#153226]/60 block">Luas Total</span>
+              <span className="font-mono tabular-nums text-sm sm:text-base font-bold text-[#1B4332]">
+                {metrics
+                  ? `${metrics.areaM2.toLocaleString('id')} m² (${metrics.areaHa.toFixed(2)} ha)`
+                  : '0 m² (0.00 ha)'}
+              </span>
+            </div>
+            <div>
+              <span className="text-xs text-[#153226]/60 block">Koordinat Titik Tengah</span>
+              <span className="font-mono tabular-nums text-xs sm:text-sm font-semibold text-[#153226]">
+                {metrics
+                  ? `${metrics.centerLat.toFixed(5)}, ${metrics.centerLng.toFixed(5)}`
+                  : 'Klik peta untuk menandai'}
+              </span>
             </div>
           </div>
 
-          {gpsStatus && (
-            <div className="text-xs text-[#153226]/80 bg-[#F4F6F3] border border-[#153226]/10 rounded-xl px-3.5 py-2">
-              {gpsStatus}
-            </div>
-          )}
-
-          {/* Pemilih Mode Pengukuran + Panduan Klik */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#F4F6F3] rounded-xl p-2.5 border border-[#153226]/10">
-            <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2 shrink-0 ml-auto">
+            {drawMode === 'polygon' && points.length > 0 && (
               <button
                 type="button"
-                onClick={() => handleModeChange('box')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors ${
-                  drawMode === 'box'
-                    ? 'bg-[#153226] text-white'
-                    : 'bg-white text-[#153226]/75 hover:text-[#153226]'
-                }`}
+                onClick={() => setPoints((prev) => prev.slice(0, -1))}
+                className="h-10 px-4 rounded-xl border border-[#153226]/15 bg-white hover:bg-[#F5F7F5] text-xs sm:text-sm font-medium text-[#173326] transition-colors"
               >
-                Mode Ukur Kotak (P &times; L)
+                Urungkan Titik
               </button>
-              <button
-                type="button"
-                onClick={() => handleModeChange('polygon')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors ${
-                  drawMode === 'polygon'
-                    ? 'bg-[#153226] text-white'
-                    : 'bg-white text-[#153226]/75 hover:text-[#153226]'
-                }`}
-              >
-                Mode Tandai Sudut (Poligon)
-              </button>
-            </div>
-
-            <span className="text-xs text-[#153226]/75 px-1">
-              {drawMode === 'box'
-                ? 'Klik 2 titik sudut berlawanan pada peta (geser pin untuk rapikan).'
-                : 'Klik 3 titik sudut atau lebih mengikuti bentuk petak sawah.'}
-            </span>
-          </div>
-
-          {/* Kontainer Peta Leaflet */}
-          <div className="relative w-full h-[340px] sm:h-[400px] rounded-2xl overflow-hidden border border-[#153226]/15 bg-[#E8EFE4]">
-            <div ref={mapContainerRef} className="w-full h-full z-10" />
-          </div>
-
-          {/* Panel Ringkasan Real-Time */}
-          <div className="rounded-2xl border border-[#153226]/12 bg-[#F4F6F3] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1">
-              <div>
-                <span className="text-xs text-[#153226]/65 block">Dimensi Lahan</span>
-                <span className="font-mono tabular-nums text-base font-bold text-[#153226]">
-                  {metrics ? `± ${metrics.lengthM} m × ${metrics.widthM} m` : 'Belum ditandai'}
-                </span>
-              </div>
-              <div>
-                <span className="text-xs text-[#153226]/65 block">Luas Total</span>
-                <span className="font-mono tabular-nums text-base font-bold text-[#214D38]">
-                  {metrics
-                    ? `${metrics.areaM2.toLocaleString('id')} m² (${metrics.areaHa.toFixed(2)} ha)`
-                    : '0 m² (0.00 ha)'}
-                </span>
-              </div>
-              <div>
-                <span className="text-xs text-[#153226]/65 block">Koordinat Titik Tengah</span>
-                <span className="font-mono tabular-nums text-sm font-semibold text-[#153226]">
-                  {metrics
-                    ? `${metrics.centerLat.toFixed(5)}, ${metrics.centerLng.toFixed(5)}`
-                    : 'Klik peta untuk menandai'}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {drawMode === 'polygon' && points.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setPoints((prev) => prev.slice(0, -1))}
-                  className="h-11 px-4 rounded-xl border border-[#153226]/20 bg-white hover:bg-[#EAECE8] text-xs sm:text-sm font-medium text-[#153226] transition-colors"
-                >
-                  Urungkan Titik
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setPoints([])}
-                className="h-11 px-4 rounded-xl border border-[#153226]/20 bg-white hover:bg-[#EAECE8] text-xs sm:text-sm font-medium text-[#153226] transition-colors"
-              >
-                Hapus Titik
-              </button>
-              <button
-                type="button"
-                disabled={!metrics || applying}
-                onClick={handleApplyLand}
-                className="h-11 px-5 rounded-xl bg-[#153226] hover:bg-[#214D38] text-white text-xs sm:text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {applying
-                  ? 'Mengambil Cuaca & Prediksi AI...'
-                  : 'Terapkan Lahan & Prediksi AI'}
-              </button>
-            </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setPoints([])}
+              className="h-10 px-4 rounded-xl border border-[#153226]/15 bg-white hover:bg-[#F5F7F5] text-xs sm:text-sm font-medium text-[#173326] transition-colors"
+            >
+              Hapus Titik
+            </button>
+            <button
+              type="button"
+              disabled={!metrics || applying}
+              onClick={handleApplyLand}
+              className="h-10 px-5 rounded-xl bg-[#1B4332] hover:bg-[#153226] text-white text-xs sm:text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {applying
+                ? 'Mengambil Cuaca & Prediksi AI...'
+                : 'Terapkan Lahan & Prediksi AI'}
+            </button>
           </div>
         </div>
       </div>

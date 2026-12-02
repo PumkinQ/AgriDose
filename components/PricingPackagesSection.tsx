@@ -20,20 +20,34 @@ interface PricingPackagesSectionProps {
   stayOnPageAfterSuccess?: boolean;
 }
 
-function getCardBorderClass(plan: PricingPlan): string {
-  if (plan.id === 'PRO_RENT_IOT') return 'border-2 border-[#214D38]';
-  if (plan.id === 'PRO_BUY_IOT') return 'border-2 border-[#B58B58]';
-  return 'border border-[#2A342E]/12';
+function getCardBorderClass(plan: PricingPlan, mode: 'landing' | 'pricing'): string {
+  if (plan.id === 'PRO_RENT_IOT') {
+    return mode === 'pricing'
+      ? 'border-2 border-[#214D38] shadow-[0_8px_30px_rgba(21,50,38,0.05)]'
+      : 'border-2 border-[#214D38]';
+  }
+  if (plan.id === 'PRO_BUY_IOT') {
+    return mode === 'pricing'
+      ? 'border-2 border-[#B58B58] shadow-[0_8px_30px_rgba(21,50,38,0.04)]'
+      : 'border-2 border-[#B58B58]';
+  }
+  return mode === 'pricing'
+    ? 'border border-[#153226]/8 shadow-[0_8px_30px_rgba(21,50,38,0.04)]'
+    : 'border border-[#2A342E]/12';
 }
 
-function getButtonClass(plan: PricingPlan): string {
+function getButtonClass(plan: PricingPlan, mode: 'landing' | 'pricing'): string {
   if (plan.id === 'PRO_RENT_IOT') {
-    return 'bg-[#1B2B23] hover:bg-[#214D38] text-white';
+    return mode === 'pricing'
+      ? 'bg-[#1B4332] hover:bg-[#153226] text-white'
+      : 'bg-[#1B2B23] hover:bg-[#214D38] text-white';
   }
   if (plan.id === 'PRO_BUY_IOT') {
     return 'bg-[#B58B58] hover:bg-[#9c7546] text-white';
   }
-  return 'border border-[#2A342E]/20 bg-[#F7F6F2] hover:bg-[#F3EEDF] text-[#173326]';
+  return mode === 'pricing'
+    ? 'border border-[#153226]/15 bg-[#F5F7F5] hover:bg-[#EAECE8] text-[#173326]'
+    : 'border border-[#2A342E]/20 bg-[#F7F6F2] hover:bg-[#F3EEDF] text-[#173326]';
 }
 
 export default function PricingPackagesSection({
@@ -58,7 +72,7 @@ export default function PricingPackagesSection({
           return (
             <Reveal key={plan.id} delay={idx * 100} className="h-full">
               <div
-                className={`bg-white rounded-2xl p-7 flex flex-col h-full ${getCardBorderClass(plan)}`}
+                className={`bg-white rounded-2xl p-7 flex flex-col h-full ${getCardBorderClass(plan, mode)}`}
               >
               {/* Header Kartu & Label */}
               <div className="flex items-start justify-between gap-2 mb-2">
@@ -141,15 +155,16 @@ export default function PricingPackagesSection({
                 mode === 'pricing' && isCurrentPlan ? (
                   <Link
                     href="/dashboard"
-                    className="w-full h-12 rounded-full border border-[#2A342E]/20 bg-[#F7F6F2] hover:bg-[#F3EEDF] text-[#173326] text-sm font-medium flex items-center justify-center transition-all active:scale-[0.98]"
+                    className="w-full h-12 rounded-xl border border-[#153226]/15 bg-[#F5F7F5] hover:bg-[#EAECE8] text-[#173326] text-sm font-medium flex items-center justify-center transition-all active:scale-[0.98]"
                   >
                     Paket Saat Ini &bull; Buka Dashboard
                   </Link>
                 ) : (
                   <Link
                     href="/dashboard"
-                    className={`w-full h-12 rounded-full text-sm font-medium flex items-center justify-center transition-all active:scale-[0.98] ${getButtonClass(
-                      plan
+                    className={`w-full h-12 ${mode === 'pricing' ? 'rounded-xl' : 'rounded-full'} text-sm font-medium flex items-center justify-center transition-all active:scale-[0.98] ${getButtonClass(
+                      plan,
+                      mode
                     )}`}
                   >
                     {plan.ctaLabel}
@@ -159,7 +174,7 @@ export default function PricingPackagesSection({
                 <button
                   type="button"
                   disabled
-                  className="w-full h-12 rounded-full border border-[#214D38]/30 bg-[#F3EEDF] text-[#214D38] text-sm font-semibold flex items-center justify-center gap-2 cursor-default"
+                  className="w-full h-12 rounded-xl border border-[#214D38]/25 bg-[#F5F7F5] text-[#1B4332] text-sm font-semibold flex items-center justify-center gap-2 cursor-default"
                 >
                   <span>Paket Pro Aktif</span>
                 </button>
@@ -167,8 +182,9 @@ export default function PricingPackagesSection({
                 <button
                   type="button"
                   onClick={() => setModalTier(plan.id as ProTierId)}
-                  className={`w-full h-12 rounded-full text-sm font-medium flex items-center justify-center gap-2 transition-all active:scale-[0.98] ${getButtonClass(
-                    plan
+                  className={`w-full h-12 ${mode === 'pricing' ? 'rounded-xl' : 'rounded-full'} text-sm font-medium flex items-center justify-center gap-2 transition-all active:scale-[0.98] ${getButtonClass(
+                    plan,
+                    mode
                   )}`}
                 >
                   <span>{plan.ctaLabel}</span>
@@ -223,8 +239,8 @@ export default function PricingPackagesSection({
       {/* 3. Metode Pembayaran & Kemitraan B2B */}
       {mode === 'pricing' ? (
         <div className="max-w-7xl mx-auto mt-8 space-y-5">
-          <div className="bg-white rounded-2xl border border-[#2A342E]/12 p-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 mb-4 border-b border-[#2A342E]/10">
+          <div className="bg-white rounded-2xl border border-[#153226]/8 shadow-[0_8px_30px_rgba(21,50,38,0.04)] p-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 mb-4 border-b border-[#153226]/10">
               <div>
                 <h3 className="text-base font-semibold text-[#173326]">
                   Metode Pembayaran &amp; Kolektif Mitra
@@ -233,7 +249,7 @@ export default function PricingPackagesSection({
                   Mendukung pembayaran digital Midtrans dan penagihan kolektif resmi
                 </p>
               </div>
-              <span className="text-xs font-mono font-medium text-[#214D38] bg-[#F7F6F2] border border-[#2A342E]/10 px-3 py-1 rounded-full w-fit">
+              <span className="text-xs font-mono font-medium text-[#1B4332] bg-[#F5F7F5] border border-[#153226]/10 px-3 py-1 rounded-full w-fit">
                 Transaksi Terverifikasi
               </span>
             </div>
@@ -242,7 +258,7 @@ export default function PricingPackagesSection({
               {PAYMENT_CHANNELS.map((ch) => (
                 <div
                   key={ch.id}
-                  className="rounded-xl bg-[#F7F6F2] border border-[#2A342E]/10 p-4"
+                  className="rounded-xl bg-[#F5F7F5] border border-[#153226]/8 p-4"
                 >
                   <div className="text-sm font-semibold text-[#173326]">{ch.name}</div>
                   <div className="text-xs text-[#2A342E]/70 mt-1">{ch.detail}</div>
@@ -251,7 +267,7 @@ export default function PricingPackagesSection({
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl border border-[#B58B58]/35 p-5 flex items-start gap-3">
+          <div className="bg-white rounded-2xl border border-[#B58B58]/35 shadow-[0_8px_30px_rgba(21,50,38,0.04)] p-5 flex items-start gap-3">
             <span
               className="w-2.5 h-2.5 rounded-full bg-[#B58B58] mt-1.5 shrink-0"
               aria-hidden="true"
