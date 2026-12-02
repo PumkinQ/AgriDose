@@ -1,8 +1,11 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import AppShell from '@/components/AppShell';
+import PaymentSimulationModal from '@/components/PaymentSimulationModal';
 import { CropData } from '@/lib/types';
+import { ProTierId } from '@/lib/pricing-data';
 import { useApp } from '@/lib/context/AppContext';
 
 interface Props {
@@ -10,9 +13,11 @@ interface Props {
 }
 
 export default function CropDetailClient({ crop }: Props) {
-  const { soilData, currentField } = useApp();
+  const { soilData, currentField, userPlan } = useApp();
+  const [upgradeModalTier, setUpgradeModalTier] = useState<ProTierId | null>(null);
   const area = currentField?.area || 1000;
   const areaFactor = area / 1000;
+  const isPro = userPlan === 'pro';
 
   const handlePrint = () => {
     window.print();
@@ -313,6 +318,51 @@ export default function CropDetailClient({ crop }: Props) {
           </div>
         </section>
 
+        {/* Banner Ajakan Upgrade Mitra Pro (tampil jika akun Gratis) */}
+        {!isPro && (
+          <section className="rounded-xl border-2 border-[#214D38]/30 bg-white p-5 sm:p-6 no-print">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="space-y-1.5">
+                <div className="inline-flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-[#214D38]">
+                  <span className="w-2 h-2 rounded-full bg-[#B58B58]" aria-hidden="true" />
+                  <span>Kemitraan Mitra Pro Agridose AI</span>
+                </div>
+                <h2 className="font-display text-[19px] font-bold text-[#173326]">
+                  Hubungkan Sensor IoT ESP32 &amp; Buka 22 Komoditas Lengkap
+                </h2>
+                <p className="text-[14px] text-[#303B34]/80 leading-relaxed max-w-2xl">
+                  Paket Gratis hanya mencakup input manual &amp; <span className="font-mono font-semibold">2</span> rekomendasi teratas. Gunakan{' '}
+                  <strong className="text-[#173326]">Mitra Pro: Sewa IoT</strong> (
+                  <span className="font-mono tabular-nums font-semibold text-[#214D38]">
+                    Rp 1.500.000
+                  </span>{' '}
+                  / 2 musim) atau{' '}
+                  <strong className="text-[#173326]">Beli Putus IoT</strong> (
+                  <span className="font-mono tabular-nums font-semibold text-[#704E22]">
+                    Rp 2.200.000
+                  </span>
+                  ) untuk sinkronisasi sensor otomatis dan cetak PDF &ldquo;Rapor Tanah&rdquo; A4 penuh.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setUpgradeModalTier('PRO_RENT_IOT')}
+                  className="h-11 px-5 rounded-full bg-[#1B2B23] hover:bg-[#214D38] text-white text-[14px] font-semibold transition-colors"
+                >
+                  Pilih Mitra Pro
+                </button>
+                <Link
+                  href="/pricing"
+                  className="h-11 px-5 rounded-full border border-[#303B34]/20 bg-[#F3EEDF]/60 hover:bg-[#F3EEDF] text-[#173326] text-[14px] font-semibold inline-flex items-center transition-colors"
+                >
+                  Lihat Paket Lengkap &rarr;
+                </Link>
+              </div>
+            </div>
+          </section>
+        )}
+
         {/* Print button bottom */}
         <div className="flex justify-center no-print">
           <button
@@ -324,6 +374,15 @@ export default function CropDetailClient({ crop }: Props) {
           </button>
         </div>
       </div>
+
+      {/* Modal Simulasi Pembayaran Mitra Pro */}
+      {upgradeModalTier && (
+        <PaymentSimulationModal
+          initialTier={upgradeModalTier}
+          onClose={() => setUpgradeModalTier(null)}
+          stayOnPageAfterSuccess
+        />
+      )}
     </AppShell>
   );
 }

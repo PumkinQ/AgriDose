@@ -1,7 +1,13 @@
 'use client';
 
 import React from 'react';
-import { SoilData, CropRecommendation, FertilityAnalysis } from '@/lib/types';
+import {
+  SoilData,
+  CropRecommendation,
+  FertilityAnalysis,
+  LandMeasurement,
+  WeatherInfo,
+} from '@/lib/types';
 import BrandLogo from './BrandLogo';
 
 interface PrintableSoilReportProps {
@@ -12,6 +18,8 @@ interface PrintableSoilReportProps {
   recommendations: CropRecommendation[];
   userPlan: 'free' | 'pro';
   userName?: string;
+  landMeasurement?: LandMeasurement | null;
+  weatherInfo?: WeatherInfo | null;
 }
 
 export default function PrintableSoilReport({
@@ -22,6 +30,8 @@ export default function PrintableSoilReport({
   recommendations,
   userPlan,
   userName = 'Petani Binaan',
+  landMeasurement,
+  weatherInfo,
 }: PrintableSoilReportProps) {
   const isPro = userPlan === 'pro';
   const displayCrops = isPro ? recommendations.slice(0, 5) : recommendations.slice(0, 2);
@@ -99,12 +109,52 @@ export default function PrintableSoilReport({
             <strong className="text-gray-900 font-semibold">{soilType}</strong>
           </div>
           <div>
-            <span className="text-gray-500 block">Luas Lahan:</span>
-            <strong className="font-mono tabular-nums text-gray-900 font-semibold">{fieldArea.toLocaleString('id')} m²</strong>
+            <span className="text-gray-500 block">Ukuran &amp; Luas Lahan:</span>
+            <strong className="font-mono tabular-nums text-gray-900 font-semibold">
+              {landMeasurement
+                ? `± ${landMeasurement.lengthM}×${landMeasurement.widthM} m (${fieldArea.toLocaleString('id')} m²)`
+                : `${fieldArea.toLocaleString('id')} m²`}
+            </strong>
           </div>
           <div>
             <span className="text-gray-500 block">Waktu Deteksi:</span>
             <strong className="font-mono tabular-nums text-gray-900 font-semibold">{formattedDate}, {formattedTime} WIB</strong>
+          </div>
+        </div>
+
+        {/* Info Lokasi Peta & Cuaca Lokal */}
+        <div className="grid grid-cols-2 gap-3 mt-2.5 pt-2.5 border-t border-gray-200 text-xs">
+          <div>
+            <span className="text-gray-500 block">Lokasi &amp; Koordinat Lahan:</span>
+            <strong className="text-gray-900 font-semibold">
+              {landMeasurement?.locationName || 'Lahan Aktif'}{' '}
+              <span className="font-mono tabular-nums font-normal text-gray-600">
+                ({(landMeasurement?.centerLat ?? -7.4244).toFixed(5)},{' '}
+                {(landMeasurement?.centerLng ?? 109.2302).toFixed(5)})
+              </span>
+            </strong>
+          </div>
+          <div>
+            <span className="text-gray-500 block">Cuaca &amp; Curah Hujan Lokal:</span>
+            <strong className="text-gray-900 font-semibold">
+              {weatherInfo?.conditionLabel ?? 'Cerah Berawan'},{' '}
+              <span className="font-mono tabular-nums">
+                {weatherInfo?.temperatureC ?? 27.8}°C
+              </span>{' '}
+              &bull; Angin{' '}
+              <span className="font-mono tabular-nums">
+                {weatherInfo?.windSpeedKmh ?? 8.5} km/j
+              </span>{' '}
+              &bull; Hujan{' '}
+              <span className="font-mono tabular-nums">
+                ± {weatherInfo?.monthlyRainfallMm ?? 165} mm/bln
+              </span>
+            </strong>
+            {weatherInfo?.fertilizeAdvice && (
+              <span className="block text-[11px] text-gray-600 mt-0.5">
+                Catatan cuaca: {weatherInfo.fertilizeAdvice}
+              </span>
+            )}
           </div>
         </div>
       </header>

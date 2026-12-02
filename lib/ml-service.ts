@@ -22,7 +22,14 @@ function rangeScore(value: number, min: number, max: number): number {
   }
 }
 
-function calculateCropScore(soil: SoilData, crop: CropData): number {
+function getIdealRainfallRange(waterNeed: string): [number, number] {
+  const lower = waterNeed.toLowerCase();
+  if (lower.includes('rendah')) return [60, 180];
+  if (lower.includes('tinggi')) return [150, 320];
+  return [100, 240];
+}
+
+function calculateCropScore(soil: SoilData, crop: CropData, rainfallMm = 150): number {
   const nScore = rangeScore(soil.nitrogen, crop.optimalN[0], crop.optimalN[1]);
   const pScore = rangeScore(soil.phosphorus, crop.optimalP[0], crop.optimalP[1]);
   const kScore = rangeScore(soil.potassium, crop.optimalK[0], crop.optimalK[1]);
@@ -31,18 +38,21 @@ function calculateCropScore(soil: SoilData, crop: CropData): number {
   const phScore = rangeScore(soil.ph, crop.optimalPh[0], crop.optimalPh[1]);
   const tempScore = rangeScore(soil.temperature, crop.optimalTemp[0], crop.optimalTemp[1]);
   const moistureScore = rangeScore(soil.moisture, crop.optimalMoisture[0], crop.optimalMoisture[1]);
+  const rainRange = getIdealRainfallRange(crop.waterNeed);
+  const rainfallScore = rangeScore(rainfallMm, rainRange[0], rainRange[1]);
 
   const totalScore =
     npkScore * NPK_WEIGHT +
     phScore * PH_WEIGHT +
     tempScore * TEMP_WEIGHT +
-    moistureScore * MOISTURE_WEIGHT;
+    moistureScore * MOISTURE_WEIGHT +
+    rainfallScore * OTHER_WEIGHT;
 
   // Normalize to 0-100
   return Math.round(Math.min(100, Math.max(0, totalScore)));
 }
 
-function buildReasons(soil: SoilData, crop: CropData, score: number): string[] {
+function buildReasons(soil: SoilData, crop: CropData, score: number, rainfallMm = 150): string[] {
   const reasons: string[] = [];
 
   const phOk = soil.ph >= crop.optimalPh[0] && soil.ph <= crop.optimalPh[1];
@@ -50,19 +60,25 @@ function buildReasons(soil: SoilData, crop: CropData, score: number): string[] {
   const moistureOk = soil.moisture >= crop.optimalMoisture[0] && soil.moisture <= crop.optimalMoisture[1];
   const nOk = soil.nitrogen >= crop.optimalN[0] && soil.nitrogen <= crop.optimalN[1];
   const kOk = soil.potassium >= crop.optimalK[0] && soil.potassium <= crop.optimalK[1];
+  const rainRange = getIdealRainfallRange(crop.waterNeed);
+  const rainOk = rainfallMm >= rainRange[0] && rainfallMm <= rainRange[1];
 
   if (phOk) reasons.push(`pH ${soil.ph} pas untuk ${crop.name}`);
   if (tempOk) reasons.push(`Suhu ${soil.temperature}°C mendukung pertumbuhan`);
   if (moistureOk) reasons.push(`Kelembaban ${soil.moisture}% cukup untuk akar`);
   if (nOk) reasons.push('Kandungan Nitrogen (N) mencukupi');
   if (kOk) reasons.push('Kandungan Kalium (K) optimal');
+  if (rainOk && reasons.length < 3) {
+    reasons.push(`Curah hujan lokal (${rainfallMm} mm/bln) sesuai kebutuhan air`);
+  }
 
   return reasons.slice(0, 3);
 }
 
 export async function getTopCropRecommendations(
   soilData: SoilData,
-  limit = 22
+  limit = 22,
+  rainfallMm = 150
 ): Promise<CropRecommendation[]> {
   // Try remote ML API first
   if (ML_API_URL) {
@@ -74,7 +90,7 @@ export async function getTopCropRecommendations(
         temperature: soilData.temperature,
         humidity: soilData.moisture,
         ph: soilData.ph,
-        rainfall: 150, // default estimate
+        rainfall: rainfallMm,
       };
       const res = await fetch(`${ML_API_URL}/predict`, {
         method: 'POST',
@@ -91,11 +107,14 @@ export async function getTopCropRecommendations(
   }
 
   // Local fallback engine
-  const recommendations: CropRecommendation[] = CROPS_DATA.map(crop => ({
-    crop,
-    matchScore: calculateCropScore(soilData, crop),
-    reasons: buildReasons(soilData, crop, calculateCropScore(soilData, crop)),
-  }));
+  const recommendations: CropRecommendation[] = CROPS_DATA.map((crop) => {
+    const matchScore = calculateCropScore(soilData, crop, rainfallMm);
+    return {
+      crop,
+      matchScore,
+      reasons: buildReasons(soilData, crop, matchScore, rainfallMm),
+    };
+  });
 
   recommendations.sort((a, b) => b.matchScore - a.matchScore);
 

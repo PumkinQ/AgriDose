@@ -1,722 +1,770 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import BrandLogo from '@/components/BrandLogo';
+import PricingPackagesSection from '@/components/PricingPackagesSection';
+import Reveal from '@/components/Reveal';
 
 const NAV_ITEMS = [
-  { href: '#beranda', label: 'Beranda' },
-  { href: '#tentang', label: 'Tentang' },
-  { href: '#solusi', label: 'Solusi' },
-  { href: '#cara-kerja', label: 'Cara Kerja' },
-  { href: '#paket-layanan', label: 'Paket Layanan' },
-];
+  { id: 'beranda', href: '#beranda', label: 'Beranda' },
+  { id: 'tentang', href: '#tentang', label: 'Tentang' },
+  { id: 'solusi', href: '#solusi', label: 'Solusi' },
+  { id: 'cara-kerja', href: '#cara-kerja', label: 'Cara Kerja' },
+  { id: 'paket-layanan', href: '#paket-layanan', label: 'Paket Layanan' },
+] as const;
+
+const CARA_KERJA_STEPS = [
+  {
+    num: '01',
+    title: 'Tancapkan Alat Sensor IoT',
+    desc: 'Tancapkan probe sensor tanah 7-in-1 (ESP32) di titik lahan yang ingin diperiksa.',
+  },
+  {
+    num: '02',
+    title: 'Data Terkirim Otomatis',
+    desc: 'Alat mengambil rata-rata 3 sampel (N, P, K, pH, suhu, kelembaban, EC) dan mengirimkannya ke sistem web.',
+  },
+  {
+    num: '03',
+    title: 'Analisis & Pemetaan AI Random Forest',
+    desc: 'Model AI Random Forest melakukan analisis dan pemetaan kesuburan zona lahan, memeringkat 22 komoditas, serta menghitung dosis pupuk (kg).',
+  },
+  {
+    num: '04',
+    title: 'Lihat di Web & Cetak A4',
+    desc: 'Petani langsung melihat hasil di Dashboard HP/laptop atau mencetak laporan A4 untuk dibawa ke lahan.',
+  },
+] as const;
+
+const KEY_METRICS = [
+  { value: '2.200+', label: 'Data Agronomi' },
+  { value: '22', label: 'Komoditas' },
+  { value: '99,55%', label: 'Akurasi Model' },
+  { value: '7', label: 'Parameter Sensor IoT' },
+] as const;
 
 export default function LandingPage() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState<string>('beranda');
+  const [isScrolled, setIsScrolled] = useState(false);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      const y = window.scrollY;
+      setIsScrolled(y > 24);
+      if (y < 40) {
+        setActiveSection('beranda');
+      }
+    };
+
+    handleScroll();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  useEffect(() => {
+    const sections = NAV_ITEMS.map((item) => document.getElementById(item.id)).filter(
+      (el): el is HTMLElement => el !== null
+    );
+    if (sections.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+
+        if (visible.length > 0) {
+          setActiveSection(visible[0].target.id);
+        }
+      },
+      {
+        rootMargin: '-35% 0px -45% 0px',
+        threshold: 0,
+      }
+    );
+
+    for (const section of sections) {
+      observer.observe(section);
+    }
+
+    return () => observer.disconnect();
+  }, []);
 
   return (
-    <div className="min-h-screen bg-[#12291E] text-[#303B34] font-sans selection:bg-[#91AA82]/30">
-      {/* ==================== 1. STICKY TOP NAVBAR ==================== */}
-      <header className="sticky top-0 z-50 bg-[#12291E]/90 backdrop-blur-md border-b border-white/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+    <div className="min-h-screen bg-[#F7F6F2] text-[#2A342E] font-sans selection:bg-[#91AA82]/30">
+      {/* ==================== 1. FIXED TRANSPARENT -> STICKY BLUR NAVBAR ==================== */}
+      <header
+        className={`fixed top-0 inset-x-0 z-50 transition-all duration-300 ease-out ${
+          isScrolled
+            ? 'bg-[#F7F6F2]/85 backdrop-blur-md border-b border-[#2A342E]/10 shadow-[0_4px_20px_rgba(23,51,38,0.06)] py-3'
+            : 'bg-transparent border-b border-transparent shadow-none py-5'
+        }`}
+      >
+        <div className="max-w-7xl mx-auto px-6 lg:px-10 flex items-center justify-between gap-4">
           {/* Kiri: Logo Agridose AI */}
-          <a href="#beranda" className="inline-flex items-center shrink-0">
-            <span className="bg-[#F3EEDF] px-3 py-1 rounded-full inline-flex items-center">
-              <BrandLogo className="h-7 sm:h-8 w-auto" />
-            </span>
+          <a
+            href="#beranda"
+            onClick={() => setActiveSection('beranda')}
+            className="inline-flex items-center shrink-0"
+          >
+            <img
+              src="/images/logo-agridose.png"
+              alt="Agridose AI"
+              className="h-9 sm:h-10 w-auto object-contain mix-blend-multiply select-none"
+            />
           </a>
 
-          {/* Tengah (Desktop): Pill transparan kaca */}
+          {/* Tengah (Desktop): Kapsul Gelap Navigasi */}
           <nav
             aria-label="Navigasi Utama"
-            className="hidden lg:flex items-center gap-1 px-2 py-1 rounded-full bg-white/5 backdrop-blur-md border border-white/15"
+            className="hidden lg:flex bg-[#1B2B23] rounded-full p-1.5 items-center gap-1"
           >
-            {NAV_ITEMS.map((item) => (
-              <a
-                key={item.href}
-                href={item.href}
-                className="px-4 py-1.5 rounded-full text-[13px] font-medium text-[#F3EEDF]/85 hover:text-[#F3EEDF] hover:bg-white/10 transition-colors"
-              >
-                {item.label}
-              </a>
-            ))}
+            {NAV_ITEMS.map((item) => {
+              const isActive = activeSection === item.id;
+              return (
+                <a
+                  key={item.id}
+                  href={item.href}
+                  onClick={() => setActiveSection(item.id)}
+                  className={
+                    isActive
+                      ? 'bg-white text-[#1B2B23] font-medium px-4 py-1.5 rounded-full text-sm transition-all duration-300 whitespace-nowrap'
+                      : 'text-white/80 hover:text-white px-4 py-1.5 rounded-full text-sm transition-all duration-300 whitespace-nowrap'
+                  }
+                >
+                  {item.label}
+                </a>
+              );
+            })}
           </nav>
 
-          {/* Kanan: Buka Dashboard + Hamburger Mobile */}
+          {/* Kanan: Tombol Pill Outline + Hamburger Mobile */}
           <div className="flex items-center gap-2.5">
             <Link
               href="/dashboard"
-              className="px-4 sm:px-5 py-2 rounded-full bg-[#F3EEDF] hover:bg-white text-[#163325] text-[13px] font-semibold transition-colors whitespace-nowrap"
+              className="border border-[#2A342E]/25 bg-white hover:bg-[#F3EEDF] text-[#2A342E] rounded-full px-5 py-2 text-sm font-medium transition-all duration-200 active:scale-[0.98] whitespace-nowrap"
             >
               Buka Dashboard
             </Link>
             <button
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
-              aria-label="Toggle Menu Navigasi"
-              className="lg:hidden w-10 h-10 rounded-full border border-white/15 bg-white/5 text-[#F3EEDF] flex items-center justify-center hover:bg-white/10 transition-colors"
+              aria-label="Buka Menu Navigasi"
+              aria-expanded={mobileMenuOpen}
+              className="lg:hidden w-10 h-10 rounded-full border border-[#2A342E]/20 bg-white text-[#173326] flex items-center justify-center hover:bg-[#F3EEDF] transition-all active:scale-[0.98]"
             >
-              <span className="material-symbols-outlined text-[20px]">
-                {mobileMenuOpen ? 'close' : 'menu'}
-              </span>
+              {mobileMenuOpen ? (
+                <svg
+                  className="w-5 h-5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.75}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M18 6L6 18" />
+                  <path d="M6 6l12 12" />
+                </svg>
+              ) : (
+                <svg
+                  className="w-5 h-5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.75}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4 7h16" />
+                  <path d="M4 12h16" />
+                  <path d="M4 17h16" />
+                </svg>
+              )}
             </button>
           </div>
         </div>
 
-        {/* Mobile Hamburger Dropdown */}
+        {/* Mobile Menu Dropdown */}
         {mobileMenuOpen && (
-          <div className="lg:hidden border-t border-white/10 bg-[#12291E] px-4 py-4">
-            <nav className="flex flex-col gap-1">
-              {NAV_ITEMS.map((item) => (
-                <a
-                  key={item.href}
-                  href={item.href}
+          <div className="lg:hidden border-t border-[#2A342E]/10 bg-[#F7F6F2]/95 backdrop-blur-md px-6 py-4 mt-3">
+            <nav aria-label="Navigasi Mobile" className="flex flex-col gap-1">
+              {NAV_ITEMS.map((item) => {
+                const isActive = activeSection === item.id;
+                return (
+                  <a
+                    key={item.id}
+                    href={item.href}
+                    onClick={() => {
+                      setActiveSection(item.id);
+                      setMobileMenuOpen(false);
+                    }}
+                    className={
+                      isActive
+                        ? 'px-4 py-2.5 rounded-full bg-[#1B2B23] text-white text-sm font-medium transition-all duration-300'
+                        : 'px-4 py-2.5 rounded-full text-sm font-medium text-[#2A342E]/85 hover:bg-[#ECEAE1] transition-all duration-300'
+                    }
+                  >
+                    {item.label}
+                  </a>
+                );
+              })}
+              <div className="pt-3 mt-2 border-t border-[#2A342E]/10 flex items-center gap-2">
+                <Link
+                  href="/login"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="px-4 py-2.5 rounded-lg text-[14px] font-medium text-[#F3EEDF]/90 hover:bg-white/10 transition-colors"
+                  className="flex-1 px-4 py-2.5 rounded-full border border-[#2A342E]/20 bg-white text-sm font-medium text-[#173326] text-center hover:bg-[#F3EEDF] transition-colors active:scale-[0.98]"
                 >
-                  {item.label}
-                </a>
-              ))}
-              <Link
-                href="/login"
-                onClick={() => setMobileMenuOpen(false)}
-                className="mt-2 px-4 py-2.5 rounded-lg border border-white/15 text-[14px] font-semibold text-[#F3EEDF] text-center hover:bg-white/10 transition-colors"
-              >
-                Masuk Akun
-              </Link>
+                  Masuk Akun
+                </Link>
+                <Link
+                  href="/pricing"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex-1 px-4 py-2.5 rounded-full bg-[#214D38] text-white text-sm font-medium text-center hover:bg-[#173326] transition-colors active:scale-[0.98]"
+                >
+                  Paket Pro
+                </Link>
+              </div>
             </nav>
           </div>
         )}
       </header>
 
-      {/* ==================== 2. SECTION #BERANDA (HERO) ==================== */}
-      <section
-        id="beranda"
-        className="scroll-mt-16 min-h-[90vh] flex items-center bg-gradient-to-br from-[#12291E] via-[#163325] to-[#1B3B2B] text-[#F3EEDF] py-16 lg:py-24 px-4 sm:px-6 overflow-hidden"
-      >
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center max-w-7xl mx-auto w-full">
-          {/* Kolom Kiri (6 kolom) */}
-          <div className="lg:col-span-6">
-            <div className="inline-flex items-center gap-2 font-mono text-[12px] uppercase tracking-widest text-[#91AA82] mb-5">
-              <span className="w-2 h-2 rounded-full bg-[#91AA82]" />
-              <span>Sensor Tanah ESP32 &bull; Model Random Forest</span>
-            </div>
-
-            <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-semibold text-[#F3EEDF] leading-[1.08] tracking-tight mb-6">
-              Pemupukan Presisi, Panen Lebih Pasti.
-            </h1>
-
-            <p className="text-[16px] sm:text-[18px] text-[#F3EEDF]/80 leading-relaxed max-w-xl mb-9">
-              Platform IoT sensor tanah dan AI Random Forest untuk menghitung takaran pupuk anti-boros dan rekomendasi tanaman sesuai kondisi riil lahan Anda.
-            </p>
-
-            <div className="flex flex-wrap items-center gap-3.5">
-              <Link
-                href="/dashboard"
-                className="px-7 py-3.5 rounded-full bg-[#F3EEDF] hover:bg-white text-[#163325] text-[15px] font-semibold inline-flex items-center gap-2 transition-colors"
-              >
-                <span>Pergi ke Dashboard</span>
-                <span aria-hidden="true">&rarr;</span>
-              </Link>
-              <a
-                href="#tentang"
-                className="px-7 py-3.5 rounded-full border border-white/30 hover:border-white/60 hover:bg-white/5 text-[#F3EEDF] text-[15px] font-medium inline-flex items-center gap-2 transition-colors"
-              >
-                <span>Jelajahi Agridose</span>
-                <span aria-hidden="true">&#8599;</span>
-              </a>
-            </div>
-          </div>
-
-          {/* Kolom Kanan (6 kolom): Visual Preview Dashboard Agridose AI */}
-          <div className="lg:col-span-6 relative lg:py-6">
-            <div className="relative mx-auto max-w-lg lg:max-w-none flex flex-col gap-4 lg:block">
-              {/* Kartu Besar: Ringkasan Dashboard Agridose AI */}
-              <div className="bg-[#F3EEDF] text-[#303B34] rounded-xl border border-white/20 p-5 sm:p-6 shadow-2xl lg:-rotate-2 lg:mr-10 transition-transform">
-                {/* Baris info lahan */}
-                <div className="flex items-center justify-between gap-2 pb-3.5 mb-4 border-b border-[#303B34]/12">
-                  <div className="flex items-center gap-2">
-                    <span className="material-symbols-outlined text-[#214D38] text-[18px]">landscape</span>
-                    <span className="text-[13px] font-semibold text-[#303B34]">
-                      Tanah Lempung &bull; <span className="font-mono tabular-nums">1.000 m&sup2;</span>
-                    </span>
-                  </div>
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-semibold text-[#214D38]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#214D38]" />
-                    ESP32 Aktif
-                  </span>
-                </div>
-
-                {/* Skor kesuburan mini */}
-                <div className="bg-[#214D38] text-[#F3EEDF] rounded-lg p-4 mb-4 flex items-center justify-between gap-3">
-                  <div>
-                    <span className="block font-mono text-[10px] uppercase tracking-wider text-[#F3EEDF]/70">
-                      Status Kesuburan Tanah
-                    </span>
-                    <span className="font-serif text-[20px] font-semibold leading-tight">
-                      Cukup Subur
-                    </span>
-                  </div>
-                  <div className="text-right">
-                    <span className="font-mono tabular-nums text-[28px] font-bold leading-none">76</span>
-                    <span className="font-mono text-[12px] text-[#F3EEDF]/70">/100</span>
-                  </div>
-                </div>
-
-                {/* N-P-K Bar */}
-                <div className="space-y-3 mb-4">
-                  <div className="flex items-center justify-between text-[11px] font-mono text-[#303B34]/65">
-                    <span className="font-sans font-semibold text-[#303B34] text-[12px]">Unsur Hara NPK</span>
-                    <span>Zona Ideal</span>
-                  </div>
-
-                  {/* N */}
-                  <div>
-                    <div className="flex items-center justify-between text-[12px] mb-1">
-                      <span className="font-medium text-[#303B34]">
-                        Nitrogen (N) <span className="font-mono tabular-nums font-bold">18/50</span>
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded bg-[#B58B58]/20 text-[#704E22] font-mono text-[10px] font-semibold">
-                        Kurang
-                      </span>
-                    </div>
-                    <div className="relative h-2.5 bg-white border border-[#303B34]/15 rounded-sm overflow-hidden">
-                      <div className="absolute top-0 bottom-0 left-[50%] w-[40%] bg-[#91AA82]/30 border-x border-[#214D38]/50" />
-                      <div className="h-full bg-[#B58B58]" style={{ width: '36%' }} />
-                    </div>
-                  </div>
-
-                  {/* P */}
-                  <div>
-                    <div className="flex items-center justify-between text-[12px] mb-1">
-                      <span className="font-medium text-[#303B34]">
-                        Fosfor (P) <span className="font-mono tabular-nums font-bold">35/50</span>
-                      </span>
-                      <span className="text-[11px] font-semibold text-[#214D38]">● Baik</span>
-                    </div>
-                    <div className="relative h-2.5 bg-white border border-[#303B34]/15 rounded-sm overflow-hidden">
-                      <div className="absolute top-0 bottom-0 left-[50%] w-[34%] bg-[#91AA82]/30 border-x border-[#214D38]/50" />
-                      <div className="h-full bg-[#214D38]" style={{ width: '70%' }} />
-                    </div>
-                  </div>
-
-                  {/* K */}
-                  <div>
-                    <div className="flex items-center justify-between text-[12px] mb-1">
-                      <span className="font-medium text-[#303B34]">
-                        Kalium (K) <span className="font-mono tabular-nums font-bold">48/50</span>
-                      </span>
-                      <span className="text-[11px] font-semibold text-[#214D38]">● Tinggi</span>
-                    </div>
-                    <div className="relative h-2.5 bg-white border border-[#303B34]/15 rounded-sm overflow-hidden">
-                      <div className="absolute top-0 bottom-0 left-[60%] w-[36%] bg-[#91AA82]/30 border-x border-[#214D38]/50" />
-                      <div className="h-full bg-[#214D38]" style={{ width: '96%' }} />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Rekomendasi Tanaman Top 1 */}
-                <div className="bg-white rounded-lg border border-[#303B34]/12 p-3.5 flex items-center justify-between gap-3">
-                  <div>
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-[#303B34]/60 block">
-                      Rekomendasi Utama
-                    </span>
-                    <span className="font-serif text-[17px] font-semibold text-[#303B34]">
-                      🌶️ Cabai Merah Keriting
-                    </span>
-                  </div>
-                  <span className="px-2.5 py-1 rounded bg-[#214D38] text-[#F3EEDF] font-mono tabular-nums text-[12px] font-bold whitespace-nowrap">
-                    96% Cocok
-                  </span>
-                </div>
+      <main>
+        {/* ==================== 2. SECTION #BERANDA (HERO MINIMALIS + HAMPARAN SAWAH) ==================== */}
+        <section id="beranda" className="scroll-mt-24 bg-white">
+          <div className="bg-[linear-gradient(to_right,#2A342E08_1px,transparent_1px)] bg-[size:160px_100%] pt-28 lg:pt-36 pb-12">
+            <div className="max-w-3xl mx-auto text-center px-6">
+              {/* Eyebrow */}
+              <div className="inline-flex items-center gap-2 border border-[#2A342E]/15 bg-[#F7F6F2] rounded-full px-3.5 py-1.5 text-xs font-medium text-[#2A342E]/85 mb-6">
+                <span className="w-2 h-2 rounded-full bg-[#214D38]" aria-hidden="true" />
+                <span>Pertanian Presisi Berbasis IoT &amp; AI</span>
               </div>
 
-              {/* Kartu Kecil Melayang di Kanan: Sensor Monospace + Takaran Pupuk */}
-              <div className="bg-white text-[#303B34] rounded-xl border border-[#303B34]/15 p-4 shadow-2xl lg:w-64 lg:absolute lg:-bottom-6 lg:-right-2 lg:rotate-2 z-10">
-                <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-[#303B34]/10">
-                  <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#214D38]">
-                    Pembacaan Sensor
+              {/* Judul Utama */}
+              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-tight text-[#173326] leading-[1.1]">
+                Pemupukan Presisi, Pemetaan Lahan Lebih Pasti.
+              </h1>
+
+              {/* Subjudul */}
+              <p className="text-base lg:text-lg text-[#2A342E]/70 mt-5 max-w-2xl mx-auto leading-relaxed">
+                Hubungkan sensor tanah IoT dan AI Random Forest untuk memetakan kesuburan lahan, menghitung takaran pupuk anti-boros, dan memilih komoditas terbaik.
+              </p>
+
+              {/* Grup Tombol */}
+              <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+                <Link
+                  href="/dashboard"
+                  className="bg-[#1B2B23] hover:bg-[#214D38] text-white rounded-full px-6 py-3 font-medium inline-flex items-center gap-2.5 transition-all duration-200 active:scale-[0.98] text-sm sm:text-base"
+                >
+                  <span>Pergi ke Dashboard</span>
+                  <span
+                    className="w-6 h-6 rounded-full border border-white/30 inline-flex items-center justify-center"
+                    aria-hidden="true"
+                  >
+                    <svg
+                      className="w-3.5 h-3.5"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={1.75}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M5 12h14" />
+                      <path d="M13 6l6 6-6 6" />
+                    </svg>
                   </span>
-                  <span className="w-2 h-2 rounded-full bg-[#214D38]" />
-                </div>
-
-                <div className="grid grid-cols-2 border border-[#303B34]/12 rounded-lg overflow-hidden mb-3">
-                  <div className="p-2.5 border-r border-b border-[#303B34]/12">
-                    <span className="text-[10px] text-[#303B34]/60 uppercase block">Keasaman</span>
-                    <span className="font-mono tabular-nums text-[15px] font-bold text-[#303B34]">pH 6.5</span>
-                  </div>
-                  <div className="p-2.5 border-b border-[#303B34]/12">
-                    <span className="text-[10px] text-[#303B34]/60 uppercase block">Kelembaban</span>
-                    <span className="font-mono tabular-nums text-[15px] font-bold text-[#303B34]">64%</span>
-                  </div>
-                  <div className="p-2.5 border-r border-[#303B34]/12">
-                    <span className="text-[10px] text-[#303B34]/60 uppercase block">Suhu Tanah</span>
-                    <span className="font-mono tabular-nums text-[15px] font-bold text-[#303B34]">26.5°C</span>
-                  </div>
-                  <div className="p-2.5">
-                    <span className="text-[10px] text-[#303B34]/60 uppercase block">Saran Pupuk</span>
-                    <span className="font-mono tabular-nums text-[14px] font-bold text-[#704E22]">Urea +12 kg</span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 rounded bg-[#B58B58]/15 border border-[#B58B58]/40 px-2.5 py-1.5 text-[11px] font-medium text-[#704E22]">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#B58B58] shrink-0" />
-                  <span>Tunda KCl &bull; Hemat modal pupuk</span>
-                </div>
+                </Link>
+                <a
+                  href="#tentang"
+                  className="border border-[#2A342E]/20 bg-white hover:bg-[#F3EEDF] text-[#173326] rounded-full px-6 py-3 font-medium transition-all duration-200 active:scale-[0.98] text-sm sm:text-base"
+                >
+                  Jelajahi Fitur
+                </a>
               </div>
             </div>
           </div>
-        </div>
-      </section>
 
-      {/* ==================== 3. SECTION #TENTANG ==================== */}
-      <section id="tentang" className="scroll-mt-16 bg-[#1B3B2B] text-[#F3EEDF] py-24 px-4 sm:px-6">
-        {/* Blok A — Bento Card Besar */}
-        <div className="max-w-7xl mx-auto rounded-2xl overflow-hidden border border-white/10 grid grid-cols-1 lg:grid-cols-2 bg-[#163325]">
-          {/* Kiri */}
-          <div
-            className="p-8 sm:p-10 lg:p-12 flex flex-col justify-between relative"
-            style={{
-              backgroundImage:
-                'radial-gradient(circle at 20% 20%, rgba(145, 170, 130, 0.1) 0%, transparent 55%), radial-gradient(circle at 80% 85%, rgba(181, 139, 88, 0.08) 0%, transparent 50%)',
-            }}
-          >
-            <div>
-              <span className="font-mono text-[12px] uppercase tracking-widest text-[#91AA82] font-semibold">
-                TENTANG AGRIDOSE AI
+          {/* Foto Landscape Hamparan Lahan Pertanian */}
+          <div className="h-[340px] sm:h-[440px] lg:h-[520px] w-full relative overflow-hidden bg-[#ECEAE1]">
+            <div
+              aria-hidden="true"
+              className="bg-gradient-to-b from-white via-white/60 to-transparent h-32 absolute top-0 inset-x-0 z-10 pointer-events-none"
+            />
+            <img
+              src="https://images.unsplash.com/photo-1560493676-04071c5f467b?auto=format&fit=crop&w=2000&q=80"
+              alt="Hamparan lahan pertanian hijau luas dengan barisan tanaman tertata rapi"
+              className="w-full h-full object-cover object-[50%_70%]"
+              loading="eager"
+              onError={(e) => {
+                (e.target as HTMLImageElement).style.display = 'none';
+              }}
+            />
+          </div>
+        </section>
+
+        {/* ==================== 3. SECTION #TENTANG (LAYOUT 3 KOLOM MINIMALIS) ==================== */}
+        <section id="tentang" className="scroll-mt-24 bg-[#F5F4EF] py-24 lg:py-28">
+          <div className="max-w-7xl mx-auto px-6 lg:px-10 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+            {/* Kolom Kiri */}
+            <Reveal className="lg:col-span-5">
+              <span className="inline-block border border-[#2A342E]/20 rounded-full px-4 py-1 text-xs font-medium text-[#2A342E]/80">
+                Tentang Agridose AI
               </span>
-              <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-[#F3EEDF] leading-tight mt-3 mb-6">
-                Fondasi Kami: Keputusan Tanam dari Data Tanah.
+              <h2 className="text-3xl lg:text-4xl font-semibold tracking-tight text-[#173326] leading-tight mt-5">
+                Menyatukan kecerdasan AI dan kearifan petani di lahan.
               </h2>
-              <p className="text-[15px] sm:text-[16px] text-[#F3EEDF]/80 leading-relaxed">
-                Agridose AI hadir untuk menggantikan kebiasaan pemupukan berbasis perkiraan dengan pengukuran langsung di lahan. Menggunakan alat sensor tanah 7-in-1 berbasis ESP32 yang dipadukan dengan model AI Random Forest berakurasi <span className="font-mono">99,55%</span>, seluruh angka disajikan dalam bahasa lapangan yang terang dan ramah dipakai petani senior usia <span className="font-mono">45–65</span> tahun.
+              <p className="text-[#2A342E]/75 leading-relaxed mt-5">
+                Agridose AI mengganti kebiasaan pemupukan berbasis tebakan menjadi keputusan berbasis data. Lewat sensor tanah 7-in-1, pemetaan zona lahan berbasis AI, dan panduan cetak A4, kami membantu petani menekan biaya pupuk dan memaksimalkan hasil panen.
               </p>
-            </div>
+              <a
+                href="#cara-kerja"
+                className="mt-7 inline-flex items-center gap-2 font-medium text-[#173326] hover:text-[#214D38] transition-colors"
+              >
+                <span>Lihat cara kerjanya</span>
+                <span aria-hidden="true">&rarr;</span>
+              </a>
+            </Reveal>
 
-            <div className="mt-8 pt-6 border-t border-white/10 flex flex-wrap items-center gap-6 font-mono text-[12px] text-[#91AA82]">
-              <span>● Berbasis ESP32 Lapangan</span>
-              <span>● Tanpa Istilah Laboratorium Rumit</span>
-            </div>
-          </div>
+            {/* Kolom Tengah: Peta Kepulauan Indonesia Minimalis */}
+            <Reveal delay={100} className="lg:col-span-4 flex justify-center">
+              <div
+                className="w-64 h-64 sm:w-72 sm:h-72 rounded-full bg-[#ECEAE1] border border-[#2A342E]/10 flex items-center justify-center p-6 relative"
+                aria-label="Ilustrasi pemetaan lahan berbasis AI di kepulauan Indonesia"
+              >
+                {/* Lingkaran tipis dekoratif presisi */}
+                <div
+                  aria-hidden="true"
+                  className="w-48 h-48 sm:w-56 sm:h-56 rounded-full border border-[#2A342E]/8 absolute pointer-events-none"
+                />
 
-          {/* Kanan: Grid 2x2 dengan garis pembatas tipis */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 border-t lg:border-t-0 lg:border-l border-white/10">
-            {/* Kotak 1: Foto close-up tunas tanaman/tanah subur */}
-            <div className="border-b sm:border-r border-white/10 min-h-[210px] relative overflow-hidden bg-[#12291E]">
-              <img
-                src="https://images.unsplash.com/photo-1523348837708-15d4a09cfac2?w=800&q=80"
-                alt="Tunas tanaman hijau tumbuh di tanah subur"
-                className="w-full h-full object-cover absolute inset-0"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).style.display = 'none';
-                }}
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#12291E]/75 via-transparent to-transparent" />
-              <div className="relative z-10 h-full flex flex-col justify-end p-5">
-                <span className="font-mono text-[11px] uppercase tracking-wider text-[#F3EEDF]/90">
-                  Pengukuran Titik Akar
-                </span>
+                <svg
+                  viewBox="0 0 260 130"
+                  className="w-full h-auto relative z-10"
+                  role="img"
+                  aria-label="Peta Indonesia dengan titik pemetaan lahan AI"
+                >
+                  {/* Sumatra */}
+                  <path
+                    d="M15 28 L24 26 L38 42 L53 60 L64 78 L58 84 L45 70 L30 51 L17 36 Z"
+                    fill="#7E9A6F"
+                  />
+                  {/* Bangka Belitung */}
+                  <circle cx="71" cy="72" r="2.2" fill="#7E9A6F" />
+                  <circle cx="77" cy="76" r="1.8" fill="#7E9A6F" />
+
+                  {/* Jawa */}
+                  <path
+                    d="M68 90 L88 90 L108 93 L125 96 L124 101 L103 100 L82 97 L67 95 Z"
+                    fill="#214D38"
+                  />
+
+                  {/* Bali & Nusa Tenggara */}
+                  <path d="M128 97 L135 97 L134 101 L128 100 Z" fill="#7E9A6F" />
+                  <path d="M138 98 L151 98 L150 101 L138 101 Z" fill="#7E9A6F" />
+                  <path d="M154 99 L172 100 L170 103 L154 102 Z" fill="#7E9A6F" />
+                  <path d="M167 106 L183 102 L185 105 L169 109 Z" fill="#7E9A6F" />
+
+                  {/* Kalimantan */}
+                  <path
+                    d="M80 54 L94 40 L110 30 L121 34 L118 46 L124 57 L117 71 L102 75 L86 73 L78 65 Z"
+                    fill="#214D38"
+                  />
+
+                  {/* Sulawesi */}
+                  <path
+                    d="M133 46 L149 41 L161 39 L162 44 L148 48 L146 56 L156 57 L153 62 L145 62 L151 74 L146 77 L140 68 L136 78 L131 76 L132 61 Z"
+                    fill="#7E9A6F"
+                  />
+
+                  {/* Maluku */}
+                  <path d="M172 44 L179 40 L181 48 L175 54 Z" fill="#7E9A6F" />
+                  <path d="M176 64 L189 65 L188 69 L176 68 Z" fill="#7E9A6F" />
+
+                  {/* Papua */}
+                  <path
+                    d="M196 55 L205 49 L213 55 L226 56 L243 62 L245 76 L241 86 L228 84 L217 75 L206 71 L197 63 Z"
+                    fill="#214D38"
+                  />
+
+                  {/* 3 Titik Lokasi Pemetaan Lahan Berdenyut Pelan */}
+                  {[
+                    { cx: 44, cy: 58 },
+                    { cx: 102, cy: 96 },
+                    { cx: 141, cy: 60 },
+                  ].map((pt, idx) => (
+                    <g key={idx}>
+                      <circle
+                        cx={pt.cx}
+                        cy={pt.cy}
+                        r="7"
+                        fill="#214D38"
+                        fillOpacity="0.22"
+                        className="animate-pulse"
+                      />
+                      <circle
+                        cx={pt.cx}
+                        cy={pt.cy}
+                        r="3.2"
+                        fill="#173326"
+                        stroke="#F5F4EF"
+                        strokeWidth="1.2"
+                      />
+                    </g>
+                  ))}
+                </svg>
               </div>
-            </div>
+            </Reveal>
 
-            {/* Kotak 2 */}
-            <div className="p-6 sm:p-7 border-b border-white/10 flex flex-col justify-between gap-4">
-              <span className="material-symbols-outlined text-[#91AA82] text-[26px]">sensors</span>
-              <div>
-                <h3 className="font-serif text-[20px] font-semibold text-[#F3EEDF] mb-1.5">
-                  Sensor Tanah 7-in-1
-                </h3>
-                <p className="text-[14px] text-[#F3EEDF]/75 leading-relaxed">
-                  Membaca N, P, K, pH, suhu, kelembaban, dan kadar pupuk langsung dari lahan.
-                </p>
+            {/* Kolom Kanan: 3 Metrik */}
+            <div className="lg:col-span-3 lg:border-l border-[#2A342E]/12 lg:pl-8 divide-y divide-[#2A342E]/12">
+              <div className="pb-6">
+                <Reveal delay={100}>
+                  <div className="text-4xl font-mono font-semibold text-[#173326] tabular-nums tracking-tight">
+                    99,55%
+                  </div>
+                  <p className="text-sm text-[#2A342E]/70 mt-1.5 leading-snug">
+                    akurasi uji model AI Random Forest
+                  </p>
+                </Reveal>
               </div>
-            </div>
-
-            {/* Kotak 3 */}
-            <div className="p-6 sm:p-7 border-b sm:border-b-0 sm:border-r border-white/10 flex flex-col justify-between gap-4">
-              <span className="material-symbols-outlined text-[#B58B58] text-[26px]">compost</span>
-              <div>
-                <h3 className="font-serif text-[20px] font-semibold text-[#F3EEDF] mb-1.5">
-                  Anti Over-Fertilization
-                </h3>
-                <p className="text-[14px] text-[#F3EEDF]/75 leading-relaxed">
-                  Menghitung takaran pupuk dalam kg sesuai luas lahan sekaligus mencegah pemborosan.
-                </p>
+              <div className="py-6">
+                <Reveal delay={190}>
+                  <div className="text-4xl font-mono font-semibold text-[#173326] tabular-nums tracking-tight">
+                    22
+                  </div>
+                  <p className="text-sm text-[#2A342E]/70 mt-1.5 leading-snug">
+                    komoditas sayur, buah, dan pangan
+                  </p>
+                </Reveal>
               </div>
-            </div>
-
-            {/* Kotak 4 */}
-            <div className="p-6 sm:p-7 flex flex-col justify-between gap-4">
-              <span className="material-symbols-outlined text-[#91AA82] text-[26px]">analytics</span>
-              <div>
-                <h3 className="font-serif text-[20px] font-semibold text-[#F3EEDF] mb-1.5">
-                  AI Random Forest 99,55%
-                </h3>
-                <p className="text-[14px] text-[#F3EEDF]/75 leading-relaxed">
-                  Diuji pada <span className="font-mono">2.200</span> data agronomi untuk <span className="font-mono">22</span> komoditas dengan pengaruh NPK <span className="font-mono">43,2%</span>.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Blok B — Banner Visi */}
-        <div className="max-w-7xl mx-auto mt-16 rounded-2xl overflow-hidden border border-white/10 relative bg-[#12291E]">
-          {/* Latar foto daun hijau gelap + overlay gelap */}
-          <img
-            src="https://images.unsplash.com/photo-1518531933037-91b2f5f229cc?w=1400&q=80"
-            alt="Hamparan daun hijau segar"
-            className="w-full h-full object-cover absolute inset-0 opacity-30"
-            onError={(e) => {
-              (e.target as HTMLImageElement).style.display = 'none';
-            }}
-          />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#12291E]/75 via-[#12291E]/80 to-[#12291E]/95" />
-
-          {/* Konten tengah */}
-          <div className="relative z-10 py-14 sm:py-16 px-6 sm:px-12 text-center border-b border-white/10">
-            <span className="block font-mono text-[12px] uppercase tracking-widest text-[#91AA82] mb-3">
-              Visi:
-            </span>
-            <h3 className="font-serif italic text-3xl sm:text-4xl lg:text-5xl text-[#F3EEDF] leading-tight max-w-4xl mx-auto">
-              &ldquo;Tanah Terjaga, Modal Terukur, Panen Maksimal.&rdquo;
-            </h3>
-          </div>
-
-          {/* Baris bawah banner */}
-          <div className="relative z-10 p-6 sm:px-10 sm:py-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 bg-[#12291E]/85">
-            <p className="text-[15px] text-[#F3EEDF]/80 leading-relaxed max-w-2xl">
-              Misi kami memberdayakan petani Indonesia dengan teknologi ukur tanah yang praktis, berbahasa jelas, dan tanpa istilah rumit sehingga setiap pemupukan tepat sasaran.
-            </p>
-            <a
-              href="#solusi"
-              className="px-6 py-3.5 rounded-full bg-[#214D38] hover:bg-[#2a5f46] border border-[#91AA82]/35 text-[#F3EEDF] text-[14px] font-semibold whitespace-nowrap inline-flex items-center gap-2 transition-colors"
-            >
-              <span>Jelajahi Solusi Kami</span>
-              <span aria-hidden="true">&darr;</span>
-            </a>
-          </div>
-        </div>
-      </section>
-
-      {/* ==================== 4. SECTION #SOLUSI ==================== */}
-      <section id="solusi" className="scroll-mt-16 bg-[#F3EEDF] text-[#303B34] py-24 px-4 sm:px-6">
-        <div className="max-w-3xl mx-auto text-center">
-          <span className="font-mono text-[12px] uppercase tracking-widest text-[#214D38] font-semibold">
-            SOLUSI AGRIDOSE AI
-          </span>
-          <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-semibold text-[#303B34] leading-tight mt-3 mb-4">
-            Satu Platform, Tiga Solusi Lapangan
-          </h2>
-          <p className="text-[16px] sm:text-[17px] text-[#303B34]/75 leading-relaxed">
-            Sensor membaca kondisi tanah, AI menerjemahkan jadi takaran pupuk dan pilihan tanaman.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 max-w-7xl mx-auto mt-12">
-          {/* Kartu 1 */}
-          <div className="bg-white rounded-xl border border-[#303B34]/12 p-6 sm:p-7 flex flex-col">
-            <span className="material-symbols-outlined text-[#214D38] text-[28px] mb-4">scale</span>
-            <span className="font-mono text-[11px] uppercase tracking-widest text-[#214D38] font-semibold">
-              PEMUPUKAN PRESISI
-            </span>
-            <h3 className="font-serif text-[24px] font-semibold text-[#303B34] mt-1.5 mb-2.5">
-              Takaran Pupuk Anti-Boros
-            </h3>
-            <p className="text-[14px] text-[#303B34]/75 leading-relaxed mb-5">
-              Menghitung kebutuhan pupuk tunggal secara terukur berdasarkan angka hara aktual di petak lahan Anda.
-            </p>
-            <div className="border-t border-[#303B34]/10 pt-5 mt-auto space-y-3 text-[14px] text-[#303B34]">
-              <div className="flex items-start gap-2.5">
-                <span className="material-symbols-outlined text-[18px] text-[#214D38] mt-0.5 shrink-0">check</span>
-                <span>Takaran Urea/SP-36/KCL dalam <span className="font-mono font-semibold">kg</span> per luas <span className="font-mono font-semibold">m&sup2;</span></span>
-              </div>
-              <div className="flex items-start gap-2.5">
-                <span className="material-symbols-outlined text-[18px] text-[#214D38] mt-0.5 shrink-0">check</span>
-                <span>Peringatan unsur yang tidak perlu ditambah</span>
-              </div>
-              <div className="flex items-start gap-2.5">
-                <span className="material-symbols-outlined text-[18px] text-[#214D38] mt-0.5 shrink-0">check</span>
-                <span>Cegah tanah jenuh dan hemat modal pupuk</span>
+              <div className="pt-6">
+                <Reveal delay={280}>
+                  <div className="text-4xl font-mono font-semibold text-[#173326] tabular-nums tracking-tight">
+                    7-in-1
+                  </div>
+                  <p className="text-sm text-[#2A342E]/70 mt-1.5 leading-snug">
+                    parameter sensor tanah IoT &amp; unsur NPK
+                  </p>
+                </Reveal>
               </div>
             </div>
           </div>
+        </section>
 
-          {/* Kartu 2 (Sorotan Tengah) */}
-          <div className="bg-white rounded-xl border-2 border-[#214D38] p-6 sm:p-7 flex flex-col">
-            <span className="material-symbols-outlined text-[#214D38] text-[28px] mb-4">psychology</span>
-            <span className="font-mono text-[11px] uppercase tracking-widest text-[#214D38] font-semibold">
-              AI RANDOM FOREST
-            </span>
-            <h3 className="font-serif text-[24px] font-semibold text-[#303B34] mt-1.5 mb-2.5">
-              Rekomendasi 22 Komoditas
-            </h3>
-            <p className="text-[14px] text-[#303B34]/75 leading-relaxed mb-5">
-              Memeringkat kecocokan tanaman pangan dan hortikultura paling sesuai dengan kondisi tanah saat ini.
-            </p>
-            <div className="border-t border-[#303B34]/10 pt-5 mt-auto space-y-3 text-[14px] text-[#303B34]">
-              <div className="flex items-start gap-2.5">
-                <span className="material-symbols-outlined text-[18px] text-[#214D38] mt-0.5 shrink-0">check</span>
-                <span>Akurasi uji <span className="font-mono font-semibold">99,55%</span> dari <span className="font-mono font-semibold">2.200</span> data agronomi</span>
-              </div>
-              <div className="flex items-start gap-2.5">
-                <span className="material-symbols-outlined text-[18px] text-[#214D38] mt-0.5 shrink-0">check</span>
-                <span>Bobot utama unsur hara NPK <span className="font-mono font-semibold">43,2%</span></span>
-              </div>
-              <div className="flex items-start gap-2.5">
-                <span className="material-symbols-outlined text-[18px] text-[#214D38] mt-0.5 shrink-0">check</span>
-                <span>Alasan kecocokan langsung dari angka sensor</span>
-              </div>
+        {/* ==================== 4. SECTION #SOLUSI (BENTO FOTO 1+2) ==================== */}
+        <section id="solusi" className="scroll-mt-24 bg-[#F5F4EF] py-20 lg:py-28 border-t border-[#2A342E]/10">
+          {/* Header */}
+          <Reveal className="max-w-7xl mx-auto px-6 lg:px-10 flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
+            <div>
+              <span className="inline-block border border-[#2A342E]/20 rounded-full px-4 py-1 text-xs font-medium text-[#2A342E]/80">
+                Solusi Kami
+              </span>
+              <h2 className="text-3xl lg:text-5xl font-semibold tracking-tight text-[#173326] mt-4 leading-tight max-w-2xl">
+                Teknologi yang bekerja langsung untuk hasil panen.
+              </h2>
             </div>
-          </div>
-
-          {/* Kartu 3 */}
-          <div className="bg-white rounded-xl border border-[#303B34]/12 p-6 sm:p-7 flex flex-col">
-            <span className="material-symbols-outlined text-[#B58B58] text-[28px] mb-4">print</span>
-            <span className="font-mono text-[11px] uppercase tracking-widest text-[#704E22] font-semibold">
-              RAMAH LAPANGAN
-            </span>
-            <h3 className="font-serif text-[24px] font-semibold text-[#303B34] mt-1.5 mb-2.5">
-              Panduan & Cetak Laporan A4
-            </h3>
-            <p className="text-[14px] text-[#303B34]/75 leading-relaxed mb-5">
-              Tampilan bersih dan mudah dibawa ke lahan atau toko pertanian dalam bentuk dokumen cetak rapi.
-            </p>
-            <div className="border-t border-[#303B34]/10 pt-5 mt-auto space-y-3 text-[14px] text-[#303B34]">
-              <div className="flex items-start gap-2.5">
-                <span className="material-symbols-outlined text-[18px] text-[#214D38] mt-0.5 shrink-0">check</span>
-                <span>Jadwal <span className="font-mono font-semibold">3</span> fase tanam & penanganan hama aman</span>
-              </div>
-              <div className="flex items-start gap-2.5">
-                <span className="material-symbols-outlined text-[18px] text-[#214D38] mt-0.5 shrink-0">check</span>
-                <span>Kontras tinggi ramah petani usia <span className="font-mono font-semibold">45–65</span> tahun</span>
-              </div>
-              <div className="flex items-start gap-2.5">
-                <span className="material-symbols-outlined text-[18px] text-[#214D38] mt-0.5 shrink-0">check</span>
-                <span>Cetak <span className="font-mono font-semibold">1</span> lembar A4 untuk dibawa ke kios tani</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ==================== 5. SECTION #CARA-KERJA ==================== */}
-      <section id="cara-kerja" className="scroll-mt-16 bg-white text-[#303B34] py-24 px-4 sm:px-6 border-y border-[#303B34]/10">
-        <div className="max-w-3xl mx-auto text-center">
-          <span className="font-mono text-[12px] uppercase tracking-widest text-[#214D38] font-semibold">
-            CARA KERJA TEKNOLOGI
-          </span>
-          <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-semibold text-[#303B34] leading-tight mt-3 mb-4">
-            Dari Alat IoT ke Keputusan dalam 4 Langkah
-          </h2>
-          <p className="text-[16px] sm:text-[17px] text-[#303B34]/75 leading-relaxed">
-            Alur sederhana dari pengukuran di kebun hingga siap dibaca di layar HP atau kertas.
-          </p>
-        </div>
-
-        {/* 4 Langkah Horizontal Desktop + Garis Penghubung */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 max-w-7xl mx-auto mt-14 relative">
-          {/* Garis tipis penghubung di belakang lingkaran nomor (khusus desktop lg) */}
-          <div
-            aria-hidden="true"
-            className="hidden lg:block absolute top-6 left-[12.5%] right-[12.5%] h-px bg-[#303B34]/15 pointer-events-none"
-          />
-
-          {[
-            {
-              num: '01',
-              title: 'Tancapkan Alat Sensor IoT',
-              desc: 'Tancapkan probe sensor tanah 7-in-1 (ESP32) di titik lahan yang ingin diperiksa.',
-            },
-            {
-              num: '02',
-              title: 'Data Terkirim Otomatis',
-              desc: 'Alat mengambil rata-rata 3 sampel (N, P, K, pH, suhu, kelembaban, EC) dan mengirimkannya ke sistem web.',
-            },
-            {
-              num: '03',
-              title: 'Analisis AI Random Forest',
-              desc: 'Model AI memproses data sensor & curah hujan untuk memeringkat 22 komoditas dan menghitung dosis pupuk (kg).',
-            },
-            {
-              num: '04',
-              title: 'Lihat di Web & Cetak A4',
-              desc: 'Petani langsung melihat hasil di Dashboard HP/laptop atau mencetak laporan A4 untuk dibawa ke lahan.',
-            },
-          ].map((step) => (
-            <div key={step.num} className="relative flex flex-col items-start">
-              <div className="w-12 h-12 rounded-full bg-[#214D38] text-[#F3EEDF] font-mono tabular-nums font-bold text-[15px] flex items-center justify-center relative z-10 mb-5 ring-4 ring-white">
-                {step.num}
-              </div>
-              <h3 className="font-serif text-[20px] font-semibold text-[#303B34] mb-2">
-                {step.title}
-              </h3>
-              <p className="text-[14px] text-[#303B34]/75 leading-relaxed">
-                {step.desc}
-              </p>
-            </div>
-          ))}
-        </div>
-
-        {/* Strip ringkas 4 angka kunci */}
-        <div className="max-w-7xl mx-auto mt-16 pt-10 border-t border-[#303B34]/12 grid grid-cols-2 lg:grid-cols-4 gap-6 text-center">
-          <div>
-            <span className="font-mono tabular-nums text-2xl sm:text-3xl font-bold text-[#214D38] block">
-              2.200+
-            </span>
-            <span className="text-[13px] text-[#303B34]/70 font-medium mt-1 block">Data Agronomi</span>
-          </div>
-          <div>
-            <span className="font-mono tabular-nums text-2xl sm:text-3xl font-bold text-[#214D38] block">
-              22
-            </span>
-            <span className="text-[13px] text-[#303B34]/70 font-medium mt-1 block">Komoditas</span>
-          </div>
-          <div>
-            <span className="font-mono tabular-nums text-2xl sm:text-3xl font-bold text-[#214D38] block">
-              99,55%
-            </span>
-            <span className="text-[13px] text-[#303B34]/70 font-medium mt-1 block">Akurasi Model</span>
-          </div>
-          <div>
-            <span className="font-mono tabular-nums text-2xl sm:text-3xl font-bold text-[#214D38] block">
-              7
-            </span>
-            <span className="text-[13px] text-[#303B34]/70 font-medium mt-1 block">Parameter Sensor IoT</span>
-          </div>
-        </div>
-      </section>
-
-      {/* ==================== 6. SECTION #PAKET-LAYANAN ==================== */}
-      <section id="paket-layanan" className="scroll-mt-16 bg-[#F3EEDF] text-[#303B34] py-24 px-4 sm:px-6">
-        <div className="max-w-3xl mx-auto text-center">
-          <span className="font-mono text-[12px] uppercase tracking-widest text-[#214D38] font-semibold">
-            PAKET LAYANAN
-          </span>
-          <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-semibold text-[#303B34] leading-tight mt-3 mb-4">
-            Pilih Paket untuk Lahan Anda
-          </h2>
-          <p className="text-[16px] text-[#303B34]/75">
-            Mulai dari pemeriksaan sensor dasar gratis atau buka seluruh fitur agronomi untuk 22 komoditas.
-          </p>
-        </div>
-
-        {/* 2 Kartu Paket */}
-        <div className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-8 mt-12">
-          {/* Paket Gratis */}
-          <div className="bg-white rounded-xl border border-[#303B34]/12 p-7 flex flex-col">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <h3 className="font-serif text-[24px] font-semibold text-[#303B34]">Paket Gratis</h3>
-              <span className="text-[12px] font-mono font-semibold text-[#214D38]">● Dasar</span>
-            </div>
-            <p className="text-[14px] text-[#303B34]/70 mb-5">
-              Pantau kondisi dasar lahan Anda secara langsung dari sensor ESP32.
-            </p>
-            <div className="border-y border-[#303B34]/10 py-4 mb-6 flex items-baseline gap-2">
-              <span className="font-mono tabular-nums text-3xl font-bold text-[#303B34]">Rp 0</span>
-              <span className="text-[14px] text-[#303B34]/65">/ selamanya</span>
-            </div>
-
-            <ul className="space-y-3 mb-8 flex-1 text-[14px] text-[#303B34]">
-              {[
-                'Cek 7 parameter sensor ESP32',
-                '2 rekomendasi komoditas teratas',
-                'Ringkasan takaran pupuk',
-                'Cetak laporan dasar',
-              ].map((feat) => (
-                <li key={feat} className="flex items-start gap-2.5">
-                  <span className="material-symbols-outlined text-[18px] text-[#214D38] mt-0.5 shrink-0">check</span>
-                  <span>{feat}</span>
-                </li>
-              ))}
-            </ul>
-
             <Link
               href="/dashboard"
-              className="w-full h-12 rounded-lg border border-[#303B34]/20 bg-[#F3EEDF]/60 hover:bg-[#F3EEDF] text-[#303B34] text-[15px] font-semibold flex items-center justify-center transition-colors"
+              className="inline-flex items-center gap-2 text-sm sm:text-base font-medium text-[#173326] hover:text-[#214D38] transition-colors shrink-0"
             >
-              Mulai Gratis
-            </Link>
-          </div>
-
-          {/* Paket Pro */}
-          <div className="bg-white rounded-xl border-2 border-[#B58B58] p-7 flex flex-col">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <h3 className="font-serif text-[24px] font-semibold text-[#214D38]">Paket Pro</h3>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-[#B58B58]/15 border border-[#B58B58]/45 text-[#704E22] text-[11px] font-mono font-semibold">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#B58B58]" />
-                Paling Disarankan
-              </span>
-            </div>
-            <p className="text-[14px] text-[#303B34]/70 mb-5">
-              Akses penuh seluruh rekomendasi komoditas, dosis pupuk tepat luas lahan, dan panduan hama.
-            </p>
-            <div className="border-y border-[#303B34]/10 py-4 mb-6 flex items-baseline gap-2">
-              <span className="font-mono tabular-nums text-3xl font-bold text-[#214D38]">Rp 49.000</span>
-              <span className="text-[14px] text-[#303B34]/65">/ bulan</span>
-            </div>
-
-            <ul className="space-y-3 mb-8 flex-1 text-[14px] text-[#303B34]">
-              {[
-                'Semua fitur Gratis',
-                'Buka seluruh 22 komoditas',
-                'Kalkulator pupuk presisi penuh per m²',
-                'Panduan lengkap hama & pestisida aman',
-                'Cetak laporan A4 tanpa batas',
-              ].map((feat, idx) => (
-                <li key={feat} className="flex items-start gap-2.5">
-                  <span className="material-symbols-outlined text-[18px] text-[#214D38] mt-0.5 shrink-0">check</span>
-                  <span className={idx === 0 ? 'font-semibold' : ''}>{feat}</span>
-                </li>
-              ))}
-            </ul>
-
-            <Link
-              href="/pricing"
-              className="w-full h-12 rounded-lg bg-[#214D38] hover:bg-[#163325] text-[#F3EEDF] text-[15px] font-semibold flex items-center justify-center gap-2 transition-colors"
-            >
-              <span>Lihat Detail Paket Pro</span>
+              <span>Coba di Dashboard</span>
               <span aria-hidden="true">&rarr;</span>
             </Link>
-          </div>
-        </div>
+          </Reveal>
 
-        {/* Baris metode pembayaran ringkas */}
-        <div className="max-w-5xl mx-auto mt-10 pt-6 border-t border-[#303B34]/12 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[13px] text-[#303B34]/75">
-          <span className="font-semibold text-[#303B34]">Metode Pembayaran:</span>
-          <span>QRIS</span>
-          <span>&bull;</span>
-          <span>Transfer Bank (BRI, BCA, Mandiri)</span>
-          <span>&bull;</span>
-          <span>GoPay &amp; DANA</span>
-          <span>&bull;</span>
-          <span>Bayar Kolektif Kelompok Tani / Koperasi</span>
-        </div>
-      </section>
+          {/* Bento Grid 1+2 */}
+          <div className="max-w-7xl mx-auto px-6 lg:px-10 grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* KARTU 1 — FULL WIDTH */}
+            <Reveal delay={80} className="lg:col-span-2">
+              <div className="group relative rounded-2xl overflow-hidden min-h-[380px] lg:min-h-[420px] flex flex-col lg:flex-row justify-between p-8 lg:p-12 text-white bg-[#173326]">
+                <img
+                  src="https://images.unsplash.com/photo-1625246333195-78d9c38ad449?auto=format&fit=crop&w=1600&q=80"
+                  alt="Lahan pertanian hijau subur dengan pemetaan zona kesuburan berbasis IoT dan AI"
+                  className="object-cover absolute inset-0 w-full h-full transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                  loading="lazy"
+                  onError={(e) => {
+                    (e.target as HTMLImageElement).style.display = 'none';
+                  }}
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-r from-[#102118]/85 via-[#102118]/50 to-[#102118]/75"
+                />
+
+                {/* Sisi Kiri */}
+                <div className="relative z-10 max-w-md flex flex-col justify-between">
+                  <div>
+                    <span className="text-xs font-mono uppercase tracking-widest text-white/75">
+                      PEMETAAN LAHAN DENGAN AI
+                    </span>
+                    <h3 className="text-2xl lg:text-4xl font-semibold tracking-tight mt-3 leading-snug">
+                      Pemetaan Lahan &amp; Kontrol Kesuburan Digital
+                    </h3>
+                    <p className="text-white/85 mt-3 leading-relaxed text-sm sm:text-base">
+                      Petakan kondisi hara tiap zona lahan dengan bantuan AI secara terukur. Ketahui titik mana yang subur, kurang Nitrogen, atau kelebihan pupuk sebelum mulai menebar.
+                    </p>
+                  </div>
+                  <Link
+                    href="/dashboard"
+                    className="mt-7 w-fit border border-white/50 hover:bg-white hover:text-[#173326] transition-all duration-200 active:scale-[0.98] rounded-full px-5 py-2.5 text-sm font-medium inline-flex items-center gap-2"
+                  >
+                    <span>Jelajahi di Dashboard</span>
+                    <span aria-hidden="true">&rarr;</span>
+                  </Link>
+                </div>
+
+                {/* Sisi Kanan */}
+                <div className="relative z-10 mt-8 lg:mt-0 lg:self-center flex flex-col gap-4 bg-[#102118]/45 backdrop-blur-md border border-white/15 rounded-xl p-5 min-w-[260px]">
+                  <div className="flex items-center gap-3">
+                    <svg
+                      className="w-5 h-5 text-white/90 shrink-0"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={1.6}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect x="3" y="3" width="7" height="7" rx="1" />
+                      <rect x="14" y="3" width="7" height="7" rx="1" />
+                      <rect x="3" y="14" width="7" height="7" rx="1" />
+                      <rect x="14" y="14" width="7" height="7" rx="1" />
+                    </svg>
+                    <span className="text-sm font-medium text-white">
+                      Zonasi Kesuburan Berbasis AI
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <svg
+                      className="w-5 h-5 text-white/90 shrink-0"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={1.6}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 20v-6" />
+                      <path d="M12 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" />
+                      <path d="M7.5 12.5a6.5 6.5 0 0 1 0-9" />
+                      <path d="M16.5 3.5a6.5 6.5 0 0 1 0 9" />
+                    </svg>
+                    <span className="text-sm font-medium text-white">
+                      Pembacaan Sensor IoT 7-in-1
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <svg
+                      className="w-5 h-5 text-white/90 shrink-0"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={1.6}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+                      <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
+                    </svg>
+                    <span className="text-sm font-medium text-white">
+                      Deteksi Dini Over-Fertilization
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </Reveal>
+
+            {/* KARTU 2 — KIRI BAWAH */}
+            <Reveal delay={100} className="h-full">
+              <div className="group relative rounded-2xl overflow-hidden min-h-[320px] h-full p-8 flex flex-col justify-end text-white bg-[#173326]">
+                <img
+                  src="https://images.unsplash.com/photo-1741874299706-2b8e16839aaa?auto=format&fit=crop&w=1200&q=80"
+                  alt="Petani memeriksa kondisi tanaman dan kebutuhan pupuk di lahan pertanian"
+                  className="object-cover object-center absolute inset-0 w-full h-full transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                  loading="lazy"
+                  onError={(e) => {
+                    (e.target as HTMLImageElement).style.display = 'none';
+                  }}
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-t from-[#102118]/90 via-[#102118]/45 to-transparent"
+                />
+                <div className="relative z-10">
+                  <span className="text-xs font-mono uppercase tracking-widest text-white/75">
+                    TAKARAN PUPUK PRESISI
+                  </span>
+                  <h3 className="text-2xl font-semibold tracking-tight mt-2 leading-snug">
+                    Kalkulasi Dosis Pupuk Anti-Boros
+                  </h3>
+                  <p className="text-white/85 text-sm leading-relaxed mt-2.5 max-w-md">
+                    Hitung takaran Urea, SP-36, dan KCL dalam satuan kg sesuai luas lahan (m&sup2;), sekaligus peringatan unsur yang tidak perlu ditambah.
+                  </p>
+                  <Link
+                    href="/dashboard"
+                    className="mt-5 inline-flex items-center gap-2 text-sm font-medium text-white hover:text-[#91AA82] transition-colors"
+                  >
+                    <span>Hitung di Dashboard</span>
+                    <span aria-hidden="true">&rarr;</span>
+                  </Link>
+                </div>
+              </div>
+            </Reveal>
+
+            {/* KARTU 3 — KANAN BAWAH */}
+            <Reveal delay={200} className="h-full">
+              <div className="group relative rounded-2xl overflow-hidden min-h-[320px] h-full p-8 flex flex-col justify-end text-white bg-[#173326]">
+                <img
+                  src="https://images.unsplash.com/photo-1571052832373-2cd2fd364a70?auto=format&fit=crop&w=1200&q=80"
+                  alt="Close-up daun tanaman hijau segar berembun pagi"
+                  className="object-cover object-center absolute inset-0 w-full h-full transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                  loading="lazy"
+                  onError={(e) => {
+                    (e.target as HTMLImageElement).style.display = 'none';
+                  }}
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-t from-[#102118]/90 via-[#102118]/45 to-transparent"
+                />
+                <div className="relative z-10">
+                  <span className="text-xs font-mono uppercase tracking-widest text-white/75">
+                    REKOMENDASI &amp; CETAK A4
+                  </span>
+                  <h3 className="text-2xl font-semibold tracking-tight mt-2 leading-snug">
+                    22 Komoditas &amp; Rapor Tanah Siap Cetak
+                  </h3>
+                  <p className="text-white/85 text-sm leading-relaxed mt-2.5 max-w-md">
+                    Dapatkan pilihan tanaman paling cocok, jadwal 3 fase tanam, penanganan hama aman, dan dokumen cetak A4 siap dibawa ke kebun.
+                  </p>
+                  <a
+                    href="#paket-layanan"
+                    className="mt-5 inline-flex items-center gap-2 text-sm font-medium text-white hover:text-[#91AA82] transition-colors"
+                  >
+                    <span>Lihat Paket Layanan</span>
+                    <span aria-hidden="true">&rarr;</span>
+                  </a>
+                </div>
+              </div>
+            </Reveal>
+          </div>
+        </section>
+
+        {/* ==================== 5. SECTION #CARA-KERJA ==================== */}
+        <section
+          id="cara-kerja"
+          className="scroll-mt-24 bg-white text-[#2A342E] py-24 lg:py-28 border-y border-[#2A342E]/12"
+        >
+          <Reveal className="max-w-3xl mx-auto text-center px-6">
+            <span className="inline-block border border-[#2A342E]/20 rounded-full px-4 py-1 text-xs font-medium text-[#2A342E]/80">
+              Cara Kerja Teknologi
+            </span>
+            <h2 className="text-3xl lg:text-5xl font-semibold tracking-tight text-[#173326] mt-4 leading-tight">
+              Dari Alat IoT ke Keputusan dalam 4 Langkah
+            </h2>
+            <p className="text-base lg:text-lg text-[#2A342E]/70 mt-4 leading-relaxed">
+              Alur sederhana dari pengukuran di kebun hingga siap dibaca di layar HP atau kertas.
+            </p>
+          </Reveal>
+
+          {/* 4 Langkah Bernomor */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 max-w-7xl mx-auto px-6 lg:px-10 mt-14 relative">
+            <div
+              aria-hidden="true"
+              className="hidden lg:block absolute top-6 left-[12.5%] right-[12.5%] h-px bg-[#2A342E]/12 pointer-events-none"
+            />
+            {CARA_KERJA_STEPS.map((step, idx) => (
+              <Reveal key={step.num} delay={idx * 100} className="relative flex flex-col items-start">
+                <div className="w-12 h-12 rounded-full bg-[#1B2B23] text-white font-mono tabular-nums font-medium text-sm flex items-center justify-center relative z-10 mb-5 ring-4 ring-white">
+                  {step.num}
+                </div>
+                <h3 className="text-lg font-semibold tracking-tight text-[#173326] mb-2">
+                  {step.title}
+                </h3>
+                <p className="text-sm text-[#2A342E]/75 leading-relaxed">
+                  {step.desc}
+                </p>
+              </Reveal>
+            ))}
+          </div>
+
+          {/* Strip Angka Kunci */}
+          <Reveal
+            delay={120}
+            className="max-w-7xl mx-auto px-6 lg:px-10 mt-16 pt-10 border-t border-[#2A342E]/12 grid grid-cols-2 lg:grid-cols-4 gap-6 text-center"
+          >
+            {KEY_METRICS.map((metric) => (
+              <div key={metric.label}>
+                <span className="font-mono tabular-nums text-2xl sm:text-3xl font-semibold tracking-tight text-[#173326] block">
+                  {metric.value}
+                </span>
+                <span className="text-xs sm:text-sm text-[#2A342E]/70 mt-1 block">
+                  {metric.label}
+                </span>
+              </div>
+            ))}
+          </Reveal>
+        </section>
+
+        {/* ==================== 6. SECTION #PAKET-LAYANAN ==================== */}
+        <section id="paket-layanan" className="scroll-mt-24 bg-[#F5F4EF] text-[#2A342E] py-24 lg:py-28">
+          <Reveal className="max-w-3xl mx-auto text-center px-6 mb-12">
+            <span className="inline-block border border-[#2A342E]/20 rounded-full px-4 py-1 text-xs font-medium text-[#2A342E]/80">
+              Paket Layanan
+            </span>
+            <h2 className="text-3xl lg:text-5xl font-semibold tracking-tight text-[#173326] mt-4 leading-tight">
+              Pilih Paket untuk Lahan &amp; Mitra Anda
+            </h2>
+            <p className="text-base lg:text-lg text-[#2A342E]/70 mt-4 leading-relaxed">
+              Mulai gratis untuk petani mandiri, atau bermitra melalui skema sewa dan beli putus perangkat sensor IoT ESP32 untuk Kios Tani, Gapoktan, dan BUMDes.
+            </p>
+          </Reveal>
+
+          <div className="px-6 lg:px-10">
+            <PricingPackagesSection mode="landing" />
+          </div>
+        </section>
+      </main>
 
       {/* ==================== 7. FOOTER ==================== */}
-      <footer className="bg-[#12291E] text-[#F3EEDF]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-16 grid grid-cols-1 md:grid-cols-12 gap-10">
-          {/* Kolom 1: Brand Agridose AI */}
+      <footer className="bg-[#173326] text-[#F3EEDF]">
+        <div className="max-w-7xl mx-auto px-6 lg:px-10 py-16 grid grid-cols-1 md:grid-cols-12 gap-10">
+          {/* Kolom 1: Brand */}
           <div className="md:col-span-5">
-            <div className="inline-flex bg-[#F3EEDF] px-3 py-1 rounded-full mb-4">
-              <BrandLogo className="h-7 w-auto" />
+            <div className="inline-flex bg-[#F7F6F2] px-3.5 py-1.5 rounded-full mb-4">
+              <img
+                src="/images/logo-agridose.png"
+                alt="Agridose AI"
+                className="h-7 w-auto object-contain mix-blend-multiply select-none"
+              />
             </div>
-            <p className="text-[14px] text-[#F3EEDF]/75 leading-relaxed max-w-sm">
-              Platform pemantauan tanah IoT ESP32 dan AI Random Forest untuk menghitung takaran pupuk tepat serta rekomendasi tanaman sesuai lahan Anda.
+            <p className="text-sm text-[#F3EEDF]/75 leading-relaxed max-w-sm">
+              Platform pemantauan tanah IoT ESP32 dan AI Random Forest untuk pemetaan lahan, takaran pupuk tepat, serta rekomendasi tanaman sesuai lahan Anda.
             </p>
           </div>
 
           {/* Kolom 2: Navigasi */}
           <div className="md:col-span-3">
-            <h4 className="font-mono text-[11px] uppercase tracking-widest text-[#91AA82] font-semibold mb-4">
+            <h4 className="font-mono text-xs uppercase tracking-widest text-[#91AA82] font-medium mb-4">
               Navigasi
             </h4>
-            <ul className="space-y-2.5 text-[14px]">
+            <ul className="space-y-2.5 text-sm">
               {NAV_ITEMS.map((item) => (
-                <li key={item.href}>
-                  <a href={item.href} className="text-[#F3EEDF]/80 hover:text-[#F3EEDF] transition-colors">
+                <li key={item.id}>
+                  <a
+                    href={item.href}
+                    className="text-[#F3EEDF]/80 hover:text-white transition-colors"
+                  >
                     {item.label}
                   </a>
                 </li>
@@ -726,27 +774,27 @@ export default function LandingPage() {
 
           {/* Kolom 3: Akses Platform */}
           <div className="md:col-span-4">
-            <h4 className="font-mono text-[11px] uppercase tracking-widest text-[#91AA82] font-semibold mb-4">
+            <h4 className="font-mono text-xs uppercase tracking-widest text-[#91AA82] font-medium mb-4">
               Akses Platform
             </h4>
-            <ul className="space-y-2.5 text-[14px]">
+            <ul className="space-y-2.5 text-sm">
               <li>
-                <Link href="/dashboard" className="text-[#F3EEDF]/80 hover:text-[#F3EEDF] transition-colors">
+                <Link href="/dashboard" className="text-[#F3EEDF]/80 hover:text-white transition-colors">
                   Buka Dashboard
                 </Link>
               </li>
               <li>
-                <Link href="/login" className="text-[#F3EEDF]/80 hover:text-[#F3EEDF] transition-colors">
+                <Link href="/login" className="text-[#F3EEDF]/80 hover:text-white transition-colors">
                   Masuk
                 </Link>
               </li>
               <li>
-                <Link href="/register" className="text-[#F3EEDF]/80 hover:text-[#F3EEDF] transition-colors">
+                <Link href="/register" className="text-[#F3EEDF]/80 hover:text-white transition-colors">
                   Daftar Akun
                 </Link>
               </li>
               <li>
-                <Link href="/pricing" className="text-[#F3EEDF]/80 hover:text-[#F3EEDF] transition-colors">
+                <Link href="/pricing" className="text-[#F3EEDF]/80 hover:text-white transition-colors">
                   Paket Pro
                 </Link>
               </li>
@@ -754,9 +802,9 @@ export default function LandingPage() {
           </div>
         </div>
 
-        {/* Garis bawah */}
+        {/* Garis Bawah */}
         <div className="border-t border-white/10">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 text-center text-[12px] text-[#F3EEDF]/65">
+          <div className="max-w-7xl mx-auto px-6 lg:px-10 py-6 text-center text-xs text-[#F3EEDF]/65">
             &copy; 2026 Agridose AI. Pertanian Presisi Berbasis IoT &amp; AI.
           </div>
         </div>

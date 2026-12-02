@@ -18,6 +18,39 @@ export interface Field {
   soilType: string;
 }
 
+export type LandMeasurementMode = 'box' | 'polygon' | 'manual';
+
+export interface LatLngPoint {
+  lat: number;
+  lng: number;
+}
+
+export interface LandMeasurement {
+  mode: LandMeasurementMode;
+  lengthM: number;
+  widthM: number;
+  areaM2: number;
+  areaHa: number;
+  centerLat: number;
+  centerLng: number;
+  locationName: string;
+  points: LatLngPoint[];
+}
+
+export interface WeatherInfo {
+  temperatureC: number;
+  humidityPct: number;
+  precipitationMm: number;
+  windSpeedKmh: number;
+  weatherCode: number;
+  conditionLabel: string;
+  monthlyRainfallMm: number;
+  fertilizeAdvice: string;
+  isHeavyRain: boolean;
+  isFallback: boolean;
+  updatedAt: string;
+}
+
 export interface SensorPreset {
   id: string;
   name: string;
