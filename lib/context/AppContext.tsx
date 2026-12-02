@@ -6,12 +6,29 @@ import { ProTierId } from '@/lib/pricing-data';
 import { SENSOR_PRESETS } from '@/lib/sensor-presets';
 import { getFallbackWeather } from '@/lib/weather-service';
 
+export type AccountCategory = 'petani' | 'mitra';
+
+interface UserProfileUpdate {
+  userName?: string;
+  userContact?: string;
+  userOrg?: string;
+  userRegion?: string;
+  userCategory?: AccountCategory;
+}
+
 interface AppContextType {
   // User state
   isLoggedIn: boolean;
   userPlan: UserPlan;
   proTier: ProTierId;
   userName: string;
+  userContact: string;
+  userOrg: string;
+  userRegion: string;
+  userCategory: AccountCategory;
+  deviceCode: string;
+  setDeviceCode: (code: string) => void;
+  updateProfile: (profile: UserProfileUpdate) => void;
   // Active Land Settings (Current Session)
   soilType: string;
   setSoilType: (type: string) => void;
@@ -72,6 +89,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [userPlan, setUserPlan] = useState<UserPlan>('free');
   const [proTier, setProTier] = useState<ProTierId>('PRO_RENT_IOT');
   const [userName, setUserName] = useState('Pak Budi');
+  const [userContact, setUserContact] = useState('0812-3456-7890');
+  const [userOrg, setUserOrg] = useState('Kelompok Tani Makmur Jaya');
+  const [userRegion, setUserRegion] = useState('Kab. Banyumas, Jawa Tengah');
+  const [userCategory, setUserCategory] = useState<AccountCategory>('petani');
+  const [deviceCode, setDeviceCode] = useState('ESP-AGRI-001');
   const [soilType, setSoilType] = useState('Lempung');
   const [fieldArea, setFieldAreaState] = useState(1000);
   const [landMeasurement, setLandMeasurement] = useState<LandMeasurement>(defaultLandMeasurement);
@@ -92,6 +114,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
             setProTier(state.proTier);
           }
           if (state.userName) setUserName(state.userName);
+          if (state.userContact) setUserContact(state.userContact);
+          if (state.userOrg) setUserOrg(state.userOrg);
+          if (state.userRegion) setUserRegion(state.userRegion);
+          if (state.userCategory === 'petani' || state.userCategory === 'mitra') {
+            setUserCategory(state.userCategory);
+          }
+          if (state.deviceCode) setDeviceCode(state.deviceCode);
           if (state.soilData) setSoilData(state.soilData);
           if (state.soilType) setSoilType(state.soilType);
           if (state.fieldArea) setFieldAreaState(Number(state.fieldArea) || 1000);
@@ -113,6 +142,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         userPlan,
         proTier,
         userName,
+        userContact,
+        userOrg,
+        userRegion,
+        userCategory,
+        deviceCode,
         soilData,
         soilType,
         fieldArea,
@@ -121,7 +155,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
         activePreset,
       }));
     }
-  }, [isLoggedIn, userPlan, proTier, userName, soilData, soilType, fieldArea, landMeasurement, weatherInfo, activePreset]);
+  }, [
+    isLoggedIn,
+    userPlan,
+    proTier,
+    userName,
+    userContact,
+    userOrg,
+    userRegion,
+    userCategory,
+    deviceCode,
+    soilData,
+    soilType,
+    fieldArea,
+    landMeasurement,
+    weatherInfo,
+    activePreset,
+  ]);
 
   const setFieldArea = (area: number) => {
     const safeArea = Math.max(0, Math.round(area));
@@ -156,6 +206,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const login = (name: string) => {
     setIsLoggedIn(true);
     setUserName(name || 'Pak Budi');
+  };
+
+  const updateProfile = (profile: UserProfileUpdate) => {
+    if (profile.userName !== undefined) setUserName(profile.userName);
+    if (profile.userContact !== undefined) setUserContact(profile.userContact);
+    if (profile.userOrg !== undefined) setUserOrg(profile.userOrg);
+    if (profile.userRegion !== undefined) setUserRegion(profile.userRegion);
+    if (profile.userCategory !== undefined) setUserCategory(profile.userCategory);
   };
 
   const logout = () => {
@@ -196,6 +254,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       userPlan,
       proTier,
       userName,
+      userContact,
+      userOrg,
+      userRegion,
+      userCategory,
+      deviceCode,
+      setDeviceCode,
+      updateProfile,
       soilType,
       setSoilType,
       fieldArea,
