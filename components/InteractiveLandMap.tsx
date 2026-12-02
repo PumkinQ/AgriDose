@@ -3,7 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { LandMeasurement, LatLngPoint, WeatherInfo } from '@/lib/types';
+import { LatLngPoint, SavedLand } from '@/lib/types';
+import {
+  SOIL_TYPE_OPTIONS,
+  weatherInfoToLandWeather,
+} from '@/lib/lands-storage';
 import {
   fetchLocationWeather,
   fetchReverseGeocode,
@@ -13,13 +17,33 @@ import {
 } from '@/lib/weather-service';
 
 interface InteractiveLandMapProps {
-  initialMeasurement: LandMeasurement;
-  onApply: (measurement: LandMeasurement, weather: WeatherInfo) => void;
-  onClose: () => void;
+  savedLands: SavedLand[];
+  selectedLandId: string;
+  isAddingMode: boolean;
+  onSelectLand: (id: string) => void;
+  onSaveNewLand: (land: SavedLand) => { ok: boolean; reason?: string };
+  onCancelAddMode: () => void;
 }
 
 type DrawMode = 'box' | 'polygon';
 type BaseLayerType = 'satellite' | 'street';
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (ch) => {
+    switch (ch) {
+      case '&':
+        return '&amp;';
+      case '<':
+        return '&lt;';
+      case '>':
+        return '&gt;';
+      case '"':
+        return '&quot;';
+      default:
+        return '&#39;';
+    }
+  });
+}
 
 function computeGeodesicAreaM2(points: LatLngPoint[]): number {
   if (points.length < 3) return 0;
@@ -54,7 +78,6 @@ function computeMetrics(
   lengthM: number;
   widthM: number;
   areaM2: number;
-  areaHa: number;
   centerLat: number;
   centerLng: number;
 } | null {
@@ -72,7 +95,6 @@ function computeMetrics(
       lengthM,
       widthM,
       areaM2,
-      areaHa: Math.round((areaM2 / 10000) * 100) / 100,
       centerLat: (p1.lat + p2.lat) / 2,
       centerLng: (p1.lng + p2.lng) / 2,
     };
@@ -100,7 +122,6 @@ function computeMetrics(
     lengthM,
     widthM,
     areaM2,
-    areaHa: Math.round((areaM2 / 10000) * 100) / 100,
     centerLat,
     centerLng,
   };
@@ -109,53 +130,78 @@ function computeMetrics(
 function createPinIcon(index: number): L.DivIcon {
   return L.divIcon({
     className: 'agridose-map-pin',
-    html: `<div style="width:24px;height:24px;border-radius:9999px;background:#153226;border:2.5px solid #A8D663;color:#ffffff;font-family:monospace;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.35);cursor:grab;">${index + 1}</div>`,
+    html: `<div style="width:24px;height:24px;border-radius:9999px;background:#153226;border:2.5px solid #A8D663;color:#ffffff;font-family:monospace;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.4);cursor:grab;">${index + 1}</div>`,
     iconSize: [24, 24],
     iconAnchor: [12, 12],
   });
 }
 
 export default function InteractiveLandMap({
-  initialMeasurement,
-  onApply,
-  onClose,
+  savedLands,
+  selectedLandId,
+  isAddingMode,
+  onSelectLand,
+  onSaveNewLand,
+  onCancelAddMode,
 }: InteractiveLandMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
-  const featureLayerRef = useRef<L.LayerGroup | null>(null);
+  const savedLandsLayerRef = useRef<L.LayerGroup | null>(null);
+  const draftLayerRef = useRef<L.LayerGroup | null>(null);
 
-  const initialMode: DrawMode = initialMeasurement.mode === 'polygon' ? 'polygon' : 'box';
-  const initialRawPoints: LatLngPoint[] =
-    initialMeasurement.mode === 'polygon' && initialMeasurement.points.length >= 3
-      ? initialMeasurement.points
-      : initialMeasurement.points.length >= 3
-        ? [initialMeasurement.points[0], initialMeasurement.points[2]]
-        : initialMeasurement.points.length === 2
-          ? initialMeasurement.points
-          : [];
-
-  const [drawMode, setDrawMode] = useState<DrawMode>(initialMode);
+  const [drawMode, setDrawMode] = useState<DrawMode>('box');
   const [baseLayer, setBaseLayer] = useState<BaseLayerType>('satellite');
-  const [points, setPoints] = useState<LatLngPoint[]>(initialRawPoints);
+  const [draftPoints, setDraftPoints] = useState<LatLngPoint[]>([]);
+  const [landNameInput, setLandNameInput] = useState('');
+  const [soilTypeInput, setSoilTypeInput] = useState<string>(SOIL_TYPE_OPTIONS[0]);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<GeocodeResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [gpsStatus, setGpsStatus] = useState<string | null>(null);
-  const [applying, setApplying] = useState(false);
+
+  const isAddingModeRef = useRef(isAddingMode);
+  isAddingModeRef.current = isAddingMode;
 
   const drawModeRef = useRef<DrawMode>(drawMode);
   drawModeRef.current = drawMode;
 
-  const metrics = useMemo(() => computeMetrics(drawMode, points), [drawMode, points]);
+  const onSelectLandRef = useRef(onSelectLand);
+  onSelectLandRef.current = onSelectLand;
+
+  const lastFlewLandIdRef = useRef<string | null>(null);
+
+  const metrics = useMemo(() => computeMetrics(drawMode, draftPoints), [drawMode, draftPoints]);
+
+  // Reset form gambar setiap kali mode "+ Tambah Lahan" dibuka/ditutup
+  useEffect(() => {
+    if (isAddingMode) {
+      setDraftPoints([]);
+      setLandNameInput('');
+      setSoilTypeInput(SOIL_TYPE_OPTIONS[0]);
+      setSaveError(null);
+      setGpsStatus(
+        'Klik sudut petak di peta satelit untuk menandai batas lahan baru.'
+      );
+    } else {
+      setDraftPoints([]);
+      setSaveError(null);
+      setGpsStatus(null);
+    }
+  }, [isAddingMode]);
 
   // Inisialisasi Peta Leaflet Client-Only
   useEffect(() => {
     const container = mapContainerRef.current;
     if (!container || mapRef.current) return;
 
-    const startLat = initialMeasurement.centerLat || -7.4244;
-    const startLng = initialMeasurement.centerLng || 109.2302;
+    const initialLand =
+      savedLands.find((l) => l.id === selectedLandId) ?? savedLands[0];
+    const startLat = initialLand?.center[0] ?? -7.4244;
+    const startLng = initialLand?.center[1] ?? 109.2302;
 
     const map = L.map(container, {
       center: [startLat, startLng],
@@ -172,11 +218,13 @@ export default function InteractiveLandMap({
     );
     satelliteLayer.addTo(map);
 
-    const featureGroup = L.layerGroup().addTo(map);
+    const savedGroup = L.layerGroup().addTo(map);
+    const draftGroup = L.layerGroup().addTo(map);
 
     map.on('click', (e: L.LeafletMouseEvent) => {
+      if (!isAddingModeRef.current) return;
       const clicked = { lat: e.latlng.lat, lng: e.latlng.lng };
-      setPoints((prev) => {
+      setDraftPoints((prev) => {
         if (drawModeRef.current === 'box') {
           if (prev.length >= 2) return [clicked];
           return [...prev, clicked];
@@ -187,11 +235,17 @@ export default function InteractiveLandMap({
 
     mapRef.current = map;
     tileLayerRef.current = satelliteLayer;
-    featureLayerRef.current = featureGroup;
+    savedLandsLayerRef.current = savedGroup;
+    draftLayerRef.current = draftGroup;
 
-    // Pastikan ukuran container terhitung benar di dalam modal maupun saat resize
+    // Arahkan tampilan awal ke batas seluruh petak atau lahan aktif
+    const allPts = savedLands.flatMap((l) => l.points);
     const resizeTimer = setTimeout(() => {
       map.invalidateSize();
+      if (allPts.length >= 3) {
+        const bounds = L.latLngBounds(allPts);
+        map.fitBounds(bounds, { padding: [55, 55], maxZoom: 18 });
+      }
     }, 120);
 
     let resizeObserver: ResizeObserver | null = null;
@@ -208,7 +262,8 @@ export default function InteractiveLandMap({
       map.remove();
       mapRef.current = null;
       tileLayerRef.current = null;
-      featureLayerRef.current = null;
+      savedLandsLayerRef.current = null;
+      draftLayerRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -240,34 +295,119 @@ export default function InteractiveLandMap({
     tileLayerRef.current = nextTile;
   }, [baseLayer]);
 
-  // Gambar Marker & Poligon Lahan
+  // Render semua lahan tersimpan di peta GPS + klik untuk memilih
   useEffect(() => {
-    const group = featureLayerRef.current;
+    const group = savedLandsLayerRef.current;
+    const map = mapRef.current;
+    if (!group || !map) return;
+
+    group.clearLayers();
+
+    savedLands.forEach((land) => {
+      if (land.points.length < 3) return;
+      const isSelected = land.id === selectedLandId;
+
+      const poly = L.polygon(land.points, isSelected
+        ? {
+            color: '#A8D663',
+            weight: 3.5,
+            fillColor: '#1B4332',
+            fillOpacity: 0.28,
+          }
+        : {
+            color: '#FFFFFF',
+            weight: 2,
+            dashArray: '6, 6',
+            fillColor: '#FFFFFF',
+            fillOpacity: 0.12,
+          });
+
+      if (isSelected) {
+        poly.bindTooltip(
+          `<div style="line-height:1.25;"><div>${escapeHtml(land.name)}</div><div style="font-family:monospace;font-size:10px;color:#A8D663;">${land.areaM2.toLocaleString('id')} m&sup2;</div></div>`,
+          {
+            permanent: true,
+            direction: 'center',
+            className: 'agridose-land-label',
+          }
+        );
+      } else {
+        poly.bindTooltip(
+          `<div style="line-height:1.25;"><div>${escapeHtml(land.name)}</div><div style="font-family:monospace;font-size:10px;color:#A8D663;">Klik untuk pilih (${land.areaM2.toLocaleString('id')} m&sup2;)</div></div>`,
+          {
+            direction: 'center',
+            className: 'agridose-land-label',
+          }
+        );
+      }
+
+      poly.on('mouseover', () => {
+        if (!isSelected) {
+          poly.setStyle({ fillOpacity: 0.24, weight: 2.5 });
+        }
+      });
+      poly.on('mouseout', () => {
+        if (!isSelected) {
+          poly.setStyle({ fillOpacity: 0.12, weight: 2 });
+        }
+      });
+      poly.on('click', (ev: L.LeafletMouseEvent) => {
+        if (isAddingModeRef.current) return;
+        L.DomEvent.stopPropagation(ev);
+        onSelectLandRef.current(land.id);
+      });
+
+      poly.addTo(group);
+    });
+  }, [savedLands, selectedLandId]);
+
+  // Terbangkan kamera ke batas petak aktif setiap kali user berpindah lahan
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || isAddingMode) return;
+
+    if (lastFlewLandIdRef.current === selectedLandId) return;
+
+    const target = savedLands.find((l) => l.id === selectedLandId);
+    if (target && target.points.length >= 3) {
+      const bounds = L.latLngBounds(target.points);
+      if (lastFlewLandIdRef.current !== null) {
+        map.flyToBounds(bounds, { padding: [64, 64], maxZoom: 18, duration: 0.65 });
+      }
+      lastFlewLandIdRef.current = selectedLandId;
+    }
+  }, [selectedLandId, savedLands, isAddingMode]);
+
+  // Render pratinjau menggambar lahan baru & pin kustom draggable
+  useEffect(() => {
+    const group = draftLayerRef.current;
     if (!group) return;
     group.clearLayers();
+
+    if (!isAddingMode) return;
 
     if (metrics && metrics.polygonPoints.length >= 3) {
       L.polygon(
         metrics.polygonPoints.map((p) => [p.lat, p.lng] as [number, number]),
         {
-          color: '#153226',
-          weight: 2.5,
+          color: '#A8D663',
+          weight: 3,
           fillColor: '#A8D663',
-          fillOpacity: 0.35,
+          fillOpacity: 0.32,
         }
       ).addTo(group);
-    } else if (points.length >= 2) {
+    } else if (draftPoints.length >= 2) {
       L.polyline(
-        points.map((p) => [p.lat, p.lng] as [number, number]),
+        draftPoints.map((p) => [p.lat, p.lng] as [number, number]),
         {
           color: '#A8D663',
-          weight: 2,
-          dashArray: '5 5',
+          weight: 2.5,
+          dashArray: '5, 5',
         }
       ).addTo(group);
     }
 
-    points.forEach((pt, idx) => {
+    draftPoints.forEach((pt, idx) => {
       const marker = L.marker([pt.lat, pt.lng], {
         icon: createPinIcon(idx),
         draggable: true,
@@ -275,26 +415,27 @@ export default function InteractiveLandMap({
 
       marker.on('dragend', () => {
         const pos = marker.getLatLng();
-        setPoints((prev) =>
+        setDraftPoints((prev) =>
           prev.map((item, i) => (i === idx ? { lat: pos.lat, lng: pos.lng } : item))
         );
       });
 
       marker.addTo(group);
     });
-  }, [points, metrics]);
+  }, [isAddingMode, draftPoints, metrics]);
 
   const panMapTo = (lat: number, lng: number, zoom = 17) => {
     const map = mapRef.current;
     if (map) {
-      map.setView([lat, lng], zoom, { animate: true });
+      map.flyTo([lat, lng], zoom, { animate: true, duration: 0.65 });
     }
   };
 
   const handleModeChange = (nextMode: DrawMode) => {
     if (nextMode === drawMode) return;
     setDrawMode(nextMode);
-    setPoints([]);
+    setDraftPoints([]);
+    setSaveError(null);
   };
 
   const handleSearch = async (e: React.FormEvent) => {
@@ -305,7 +446,7 @@ export default function InteractiveLandMap({
     const results = await searchIndonesianLocations(searchQuery);
     setSearchResults(results);
     if (results.length === 0) {
-      setGpsStatus('Lokasi tidak ditemukan atau koneksi sedang offline. Gunakan lokasi cepat di bawah.');
+      setGpsStatus('Lokasi tidak ditemukan atau koneksi sedang offline. Gunakan tombol lokasi cepat.');
     }
     setSearching(false);
   };
@@ -329,251 +470,315 @@ export default function InteractiveLandMap({
         setGpsStatus(`GPS aktif (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`);
       },
       () => {
-        setGpsStatus('Izin lokasi GPS ditolak atau sinyal lemah. Cari nama desa/kota di kotak pencarian.');
+        setGpsStatus('Izin lokasi GPS ditolak atau sinyal lemah. Cari desa/kecamatan di kotak pencarian.');
       },
       { enableHighAccuracy: true, timeout: 8000 }
     );
   };
 
-  const handleApplyLand = async () => {
-    if (!metrics) return;
-    setApplying(true);
+  const handleSaveLand = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaveError(null);
 
+    const trimmedName = landNameInput.trim();
+    if (!trimmedName) {
+      setSaveError('Isi nama lahan terlebih dahulu (mis. Sawah Blok Selatan).');
+      return;
+    }
+    if (!metrics || metrics.polygonPoints.length < 3) {
+      setSaveError(
+        drawMode === 'box'
+          ? 'Tandai 2 sudut berlawanan di peta satelit agar ukuran lahan terbentuk.'
+          : 'Tandai minimal 3 titik sudut batas lahan di peta satelit.'
+      );
+      return;
+    }
+
+    setSaving(true);
     const [weather, locationName] = await Promise.all([
       fetchLocationWeather(metrics.centerLat, metrics.centerLng),
       fetchReverseGeocode(metrics.centerLat, metrics.centerLng),
     ]);
 
-    const measurement: LandMeasurement = {
-      mode: drawMode,
+    const newLand: SavedLand = {
+      id: `land-${Date.now()}`,
+      name: trimmedName,
+      soilType: soilTypeInput,
+      points: metrics.polygonPoints.map((p) => [p.lat, p.lng]),
+      center: [metrics.centerLat, metrics.centerLng],
       lengthM: metrics.lengthM,
       widthM: metrics.widthM,
       areaM2: metrics.areaM2,
-      areaHa: metrics.areaHa,
-      centerLat: metrics.centerLat,
-      centerLng: metrics.centerLng,
-      locationName,
-      points: metrics.polygonPoints,
+      checkStatus: 'BELUM_DICEK',
+      weather: weatherInfoToLandWeather(weather, locationName),
     };
 
-    setApplying(false);
-    onApply(measurement, weather);
+    const result = onSaveNewLand(newLand);
+    setSaving(false);
+
+    if (!result.ok) {
+      setSaveError(result.reason || 'Gagal menyimpan lahan baru.');
+      return;
+    }
+
+    lastFlewLandIdRef.current = newLand.id;
+    onCancelAddMode();
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-[#153226]/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="land-map-modal-title"
-    >
-      <div className="w-full max-w-5xl max-h-[92vh] lg:h-[88vh] bg-white rounded-2xl flex flex-col overflow-y-auto lg:overflow-hidden shadow-2xl border border-[#153226]/10">
-        {/* Zona 1: Header + Kontrol Pencarian & Mode */}
-        <div className="shrink-0 border-b border-[#153226]/10">
-          <div className="px-5 py-3.5 border-b border-[#153226]/8 flex items-center justify-between gap-3">
-            <div>
-              <h2 id="land-map-modal-title" className="text-[17px] sm:text-lg font-semibold text-[#153226] tracking-tight">
-                Pemetaan &amp; Ukur Lahan Interaktif
-              </h2>
-              <p className="text-xs sm:text-[13px] text-[#153226]/65">
-                Pilih lokasi lahan di peta satelit lalu tandai batas petak untuk menghitung luas m&sup2; dan cuaca lokal otomatis.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Tutup peta interaktif"
-              className="w-9 h-9 rounded-xl bg-[#F5F7F5] hover:bg-[#EAECE8] text-[#153226] flex items-center justify-center shrink-0 transition-colors"
-            >
-              <svg
-                className="w-4 h-4"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={2}
+    <div className="flex flex-col">
+      {/* Bilah Kontrol Peta: Cari Desa, Lokasi Cepat, GPS, Toggle Satelit/Jalan */}
+      <div className="px-5 py-3.5 border-b border-[#153226]/10 bg-white space-y-2.5">
+        <div className="flex flex-col xl:flex-row gap-2.5 items-stretch xl:items-center justify-between">
+          {/* Pencarian Nominatim */}
+          <div className="relative flex-1 min-w-0">
+            <form onSubmit={handleSearch} className="flex items-center gap-2">
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cari desa, kecamatan, atau kota (mis. Banyumas)..."
+                aria-label="Cari nama daerah di Indonesia"
+                className="flex-1 h-9 px-3.5 rounded-xl bg-[#F5F7F5] border border-[#153226]/10 text-xs sm:text-sm text-[#173326] placeholder:text-[#153226]/45 outline-none focus:border-[#1B4332]/40 focus:bg-white transition-colors"
+              />
+              <button
+                type="submit"
+                disabled={searching}
+                className="h-9 px-4 rounded-xl bg-[#1B4332] hover:bg-[#153226] text-white text-xs sm:text-sm font-medium transition-colors shrink-0 disabled:opacity-60"
               >
-                <path d="M18 6L6 18" />
-                <path d="M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
+                {searching ? 'Mencari...' : 'Cari'}
+              </button>
+            </form>
 
-          <div className="px-5 py-3.5 space-y-2.5">
-            {/* Kontrol Pencarian, Lokasi Cepat, GPS, & Toggle Peta */}
-            <div className="flex flex-col lg:flex-row gap-2.5 items-stretch lg:items-center justify-between">
-              <div className="relative flex-1">
-                <form onSubmit={handleSearch} className="flex items-center gap-2">
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Cari desa, kecamatan, atau kota (mis. Banyumas)..."
-                    aria-label="Cari nama daerah di Indonesia"
-                    className="flex-1 h-9 sm:h-10 px-4 rounded-xl bg-[#F5F7F5] border border-[#153226]/10 text-xs sm:text-sm text-[#173326] placeholder:text-[#153226]/45 outline-none focus:border-[#1B4332]/40 focus:bg-white transition-colors"
-                  />
+            {searchResults.length > 0 && (
+              <div className="absolute left-0 right-0 top-10 z-[1000] bg-white rounded-xl border border-[#153226]/12 divide-y divide-[#153226]/10 overflow-hidden shadow-lg">
+                {searchResults.map((res) => (
                   <button
-                    type="submit"
-                    disabled={searching}
-                    className="h-9 sm:h-10 px-4 rounded-xl bg-[#1B4332] hover:bg-[#153226] text-white text-xs sm:text-sm font-medium transition-colors shrink-0 disabled:opacity-60"
-                  >
-                    {searching ? 'Mencari...' : 'Cari'}
-                  </button>
-                </form>
-
-                {searchResults.length > 0 && (
-                  <div className="absolute left-0 right-0 top-11 z-[1000] bg-white rounded-xl border border-[#153226]/12 divide-y divide-[#153226]/10 overflow-hidden shadow-lg">
-                    {searchResults.map((res) => (
-                      <button
-                        key={res.id}
-                        type="button"
-                        onClick={() => handleSelectLocation(res)}
-                        className="w-full text-left px-4 py-2.5 text-xs sm:text-sm text-[#173326] hover:bg-[#F5F7F5] transition-colors"
-                      >
-                        {res.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Tombol Lokasi Cepat, GPS, & Toggle Layer */}
-              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                {QUICK_LOCATIONS.map((loc) => (
-                  <button
-                    key={loc.id}
+                    key={res.id}
                     type="button"
-                    onClick={() => handleSelectLocation(loc)}
-                    className="h-9 px-3 rounded-xl bg-[#F5F7F5] hover:bg-[#EAECE8] text-xs font-medium text-[#173326] transition-colors"
+                    onClick={() => handleSelectLocation(res)}
+                    className="w-full text-left px-4 py-2.5 text-xs sm:text-sm text-[#173326] hover:bg-[#F5F7F5] transition-colors"
                   >
-                    {loc.id === 'purwokerto' ? 'Purwokerto' : 'Tabanan'}
+                    {res.label}
                   </button>
                 ))}
-
-                <button
-                  type="button"
-                  onClick={handleUseGps}
-                  className="h-9 px-3.5 rounded-xl bg-[#1B4332]/10 hover:bg-[#1B4332]/15 text-xs font-semibold text-[#153226] inline-flex items-center gap-1.5 transition-colors"
-                >
-                  <span className="w-2 h-2 rounded-full bg-[#214D38]" aria-hidden="true" />
-                  <span>Lokasi Saya (GPS)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    setBaseLayer((prev) => (prev === 'satellite' ? 'street' : 'satellite'))
-                  }
-                  className="h-9 px-3.5 rounded-xl bg-white hover:bg-[#F5F7F5] border border-[#153226]/15 text-xs font-medium text-[#173326] transition-colors"
-                >
-                  {baseLayer === 'satellite' ? 'Tampilan: Satelit' : 'Tampilan: Peta Jalan'}
-                </button>
-              </div>
-            </div>
-
-            {gpsStatus && (
-              <div className="text-xs text-[#153226]/80 bg-[#F5F7F5] border border-[#153226]/8 rounded-xl px-3.5 py-1.5">
-                {gpsStatus}
               </div>
             )}
+          </div>
 
-            {/* Pemilih Mode Pengukuran + Panduan Klik */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleModeChange('box')}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${
-                    drawMode === 'box'
-                      ? 'bg-[#1B4332] text-white'
-                      : 'bg-[#F5F7F5] text-[#173326] hover:bg-[#EAECE8]'
-                  }`}
-                >
-                  Mode Ukur Kotak (P &times; L)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleModeChange('polygon')}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${
-                    drawMode === 'polygon'
-                      ? 'bg-[#1B4332] text-white'
-                      : 'bg-[#F5F7F5] text-[#173326] hover:bg-[#EAECE8]'
-                  }`}
-                >
-                  Mode Tandai Sudut (Poligon)
-                </button>
-              </div>
+          {/* Lokasi Cepat, GPS, & Toggle Layer */}
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            {QUICK_LOCATIONS.map((loc) => (
+              <button
+                key={loc.id}
+                type="button"
+                onClick={() => handleSelectLocation(loc)}
+                className="h-9 px-3 rounded-xl bg-[#F5F7F5] hover:bg-[#EAECE8] text-xs font-medium text-[#173326] transition-colors"
+              >
+                {loc.id === 'purwokerto' ? 'Purwokerto' : 'Tabanan'}
+              </button>
+            ))}
 
-              <span className="text-xs text-[#153226]/65">
-                {drawMode === 'box'
-                  ? 'Klik 2 titik sudut berlawanan pada peta (geser pin untuk rapikan).'
-                  : 'Klik 3 titik sudut atau lebih mengikuti bentuk petak sawah.'}
-              </span>
-            </div>
+            <button
+              type="button"
+              onClick={handleUseGps}
+              className="h-9 px-3 rounded-xl bg-[#1B4332]/10 hover:bg-[#1B4332]/15 text-xs font-semibold text-[#153226] inline-flex items-center gap-1.5 transition-colors"
+            >
+              <span className="w-2 h-2 rounded-full bg-[#214D38]" aria-hidden="true" />
+              <span>Lokasi Saya (GPS)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setBaseLayer((prev) => (prev === 'satellite' ? 'street' : 'satellite'))
+              }
+              className="h-9 px-3 rounded-xl bg-white hover:bg-[#F5F7F5] border border-[#153226]/15 text-xs font-medium text-[#173326] transition-colors"
+            >
+              {baseLayer === 'satellite' ? 'Satelit' : 'Peta Jalan'}
+            </button>
           </div>
         </div>
 
-        {/* Zona 2: Area Peta Leaflet */}
-        <div className="flex-1 min-h-[280px] sm:min-h-[340px] relative mx-5 my-2 rounded-xl overflow-hidden border border-[#153226]/10 bg-[#E8EFE4]">
-          <div ref={mapContainerRef} className="absolute inset-0 z-10" />
-        </div>
-
-        {/* Zona 3: Footer Ringkasan & Aksi */}
-        <div className="shrink-0 border-t border-[#153226]/10 bg-[#FAFBF9] px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-x-7 gap-y-2">
-            <div>
-              <span className="text-xs text-[#153226]/60 block">Dimensi Lahan</span>
-              <span className="font-mono tabular-nums text-sm sm:text-base font-bold text-[#153226]">
-                {metrics ? `± ${metrics.lengthM} m × ${metrics.widthM} m` : 'Belum ditandai'}
-              </span>
-            </div>
-            <div>
-              <span className="text-xs text-[#153226]/60 block">Luas Total</span>
-              <span className="font-mono tabular-nums text-sm sm:text-base font-bold text-[#1B4332]">
-                {metrics
-                  ? `${metrics.areaM2.toLocaleString('id')} m² (${metrics.areaHa.toFixed(2)} ha)`
-                  : '0 m² (0.00 ha)'}
-              </span>
-            </div>
-            <div>
-              <span className="text-xs text-[#153226]/60 block">Koordinat Titik Tengah</span>
-              <span className="font-mono tabular-nums text-xs sm:text-sm font-semibold text-[#153226]">
-                {metrics
-                  ? `${metrics.centerLat.toFixed(5)}, ${metrics.centerLng.toFixed(5)}`
-                  : 'Klik peta untuk menandai'}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0 ml-auto">
-            {drawMode === 'polygon' && points.length > 0 && (
+        {/* Bilah Mode Ukur Saat "+ Tambah Lahan" Aktif */}
+        {isAddingMode && (
+          <div className="pt-2 border-t border-[#153226]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => setPoints((prev) => prev.slice(0, -1))}
-                className="h-10 px-4 rounded-xl border border-[#153226]/15 bg-white hover:bg-[#F5F7F5] text-xs sm:text-sm font-medium text-[#173326] transition-colors"
+                onClick={() => handleModeChange('box')}
+                className={`px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${
+                  drawMode === 'box'
+                    ? 'bg-[#1B4332] text-white'
+                    : 'bg-[#F5F7F5] text-[#173326] hover:bg-[#EAECE8]'
+                }`}
               >
-                Urungkan Titik
+                Kotak (P &times; L)
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setPoints([])}
-              className="h-10 px-4 rounded-xl border border-[#153226]/15 bg-white hover:bg-[#F5F7F5] text-xs sm:text-sm font-medium text-[#173326] transition-colors"
-            >
-              Hapus Titik
-            </button>
-            <button
-              type="button"
-              disabled={!metrics || applying}
-              onClick={handleApplyLand}
-              className="h-10 px-5 rounded-xl bg-[#1B4332] hover:bg-[#153226] text-white text-xs sm:text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {applying
-                ? 'Mengambil Cuaca & Prediksi AI...'
-                : 'Terapkan Lahan & Prediksi AI'}
-            </button>
+              <button
+                type="button"
+                onClick={() => handleModeChange('polygon')}
+                className={`px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors ${
+                  drawMode === 'polygon'
+                    ? 'bg-[#1B4332] text-white'
+                    : 'bg-[#F5F7F5] text-[#173326] hover:bg-[#EAECE8]'
+                }`}
+              >
+                Bentuk Bebas
+              </button>
+
+              {drawMode === 'polygon' && draftPoints.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setDraftPoints((prev) => prev.slice(0, -1))}
+                  className="px-3 py-1.5 rounded-xl border border-[#153226]/15 bg-white hover:bg-[#F5F7F5] text-xs font-medium text-[#173326] transition-colors"
+                >
+                  Urungkan Titik
+                </button>
+              )}
+
+              {draftPoints.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setDraftPoints([])}
+                  className="px-3 py-1.5 rounded-xl border border-[#153226]/15 bg-white hover:bg-[#F5F7F5] text-xs font-medium text-[#173326] transition-colors"
+                >
+                  Hapus Titik
+                </button>
+              )}
+            </div>
+
+            <span className="text-xs text-[#153226]/70">
+              {drawMode === 'box'
+                ? 'Klik 2 titik sudut berlawanan pada peta (geser pin untuk rapikan).'
+                : 'Klik 3 titik sudut atau lebih mengikuti batas sawah.'}
+            </span>
           </div>
-        </div>
+        )}
+
+        {gpsStatus && (
+          <div className="text-xs text-[#153226]/80 bg-[#F5F7F5] border border-[#153226]/8 rounded-xl px-3.5 py-1.5">
+            {gpsStatus}
+          </div>
+        )}
       </div>
+
+      {/* Kanvas Peta Satelit Besar Tertanam */}
+      <div className="relative w-full h-[380px] sm:h-[430px] lg:h-[460px] bg-[#E8EFE4]">
+        <div ref={mapContainerRef} className="w-full h-full z-10" />
+
+        {/* Legenda Ringkas di Pojok Bawah Kiri Peta */}
+        {!isAddingMode && (
+          <div className="pointer-events-none absolute bottom-3 left-3 z-[400] bg-[#153226]/88 backdrop-blur-sm text-white rounded-xl px-3 py-1.5 text-[11px] flex flex-wrap items-center gap-3 border border-white/15">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-2 rounded-xs bg-[#1B4332] border-2 border-[#A8D663]" />
+              <span>Lahan Aktif</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-2 rounded-xs bg-white/15 border border-dashed border-white" />
+              <span>Klik petak lain untuk memilih</span>
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Kartu Simpan Lahan Baru saat Mode "+ Tambah Lahan" Aktif */}
+      {isAddingMode && (
+        <form
+          onSubmit={handleSaveLand}
+          className="border-t border-[#153226]/12 bg-[#FAFBF9] p-4 sm:p-5 space-y-3.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-[#153226]">
+                Simpan Lahan Baru ke Peta GPS
+              </h3>
+              <p className="text-xs text-[#153226]/65">
+                Lahan baru akan otomatis mengambil data cuaca GPS &amp; berstatus siap dicek.
+              </p>
+            </div>
+            <div className="flex items-center gap-3 bg-white border border-[#153226]/10 rounded-xl px-3 py-1.5 text-xs">
+              <span>
+                <span className="text-[#153226]/60">P &times; L: </span>
+                <strong className="font-mono tabular-nums text-[#153226]">
+                  {metrics ? `± ${metrics.lengthM} × ${metrics.widthM} m` : '—'}
+                </strong>
+              </span>
+              <span className="text-[#153226]/20">|</span>
+              <span>
+                <span className="text-[#153226]/60">Luas: </span>
+                <strong className="font-mono tabular-nums text-[#1B4332]">
+                  {metrics ? `${metrics.areaM2.toLocaleString('id')} m²` : '0 m²'}
+                </strong>
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+            <div className="sm:col-span-5">
+              <label
+                htmlFor="newLandName"
+                className="block text-xs font-medium text-[#153226]/75 mb-1"
+              >
+                Nama Lahan
+              </label>
+              <input
+                id="newLandName"
+                type="text"
+                value={landNameInput}
+                onChange={(e) => setLandNameInput(e.target.value)}
+                placeholder="Mis. Sawah Blok Selatan"
+                className="w-full h-10 px-3.5 rounded-xl bg-white border border-[#153226]/15 text-sm text-[#173326] placeholder:text-[#153226]/40 outline-none focus:border-[#1B4332]"
+              />
+            </div>
+
+            <div className="sm:col-span-3">
+              <label
+                htmlFor="newLandSoilType"
+                className="block text-xs font-medium text-[#153226]/75 mb-1"
+              >
+                Jenis Tanah
+              </label>
+              <select
+                id="newLandSoilType"
+                value={soilTypeInput}
+                onChange={(e) => setSoilTypeInput(e.target.value)}
+                className="w-full h-10 px-3 rounded-xl bg-white border border-[#153226]/15 text-sm text-[#173326] outline-none focus:border-[#1B4332]"
+              >
+                {SOIL_TYPE_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="sm:col-span-4 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onCancelAddMode}
+                disabled={saving}
+                className="h-10 px-4 rounded-xl border border-[#153226]/20 bg-white hover:bg-[#F5F7F5] text-sm font-medium text-[#173326] transition-colors"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="flex-1 h-10 px-4 rounded-xl bg-[#1B4332] hover:bg-[#153226] text-white text-sm font-semibold transition-colors disabled:opacity-60"
+              >
+                {saving ? 'Menyimpan...' : 'Simpan Lahan'}
+              </button>
+            </div>
+          </div>
+
+          {saveError && (
+            <div className="rounded-xl border border-[#B58B58]/40 bg-[#B58B58]/10 px-3.5 py-2 text-xs font-medium text-[#704E22]">
+              {saveError}
+            </div>
+          )}
+        </form>
+      )}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import {
   FertilityAnalysis,
   LandMeasurement,
   WeatherInfo,
+  LandCheckStatus,
 } from '@/lib/types';
 import BrandLogo from './BrandLogo';
 
@@ -18,6 +19,8 @@ interface PrintableSoilReportProps {
   recommendations: CropRecommendation[];
   userPlan: 'free' | 'pro';
   userName?: string;
+  landName?: string;
+  checkStatus?: LandCheckStatus;
   landMeasurement?: LandMeasurement | null;
   weatherInfo?: WeatherInfo | null;
 }
@@ -30,6 +33,8 @@ export default function PrintableSoilReport({
   recommendations,
   userPlan,
   userName = 'Petani Binaan',
+  landName,
+  checkStatus = 'SUDAH_DICEK',
   landMeasurement,
   weatherInfo,
 }: PrintableSoilReportProps) {
@@ -99,7 +104,13 @@ export default function PrintableSoilReport({
         </div>
 
         {/* Info Petak & Metadata */}
-        <div className="grid grid-cols-4 gap-2 mt-4 pt-3 border-t border-gray-200 text-xs">
+        <div className="grid grid-cols-5 gap-2 mt-4 pt-3 border-t border-gray-200 text-xs">
+          <div>
+            <span className="text-gray-500 block">Nama Lahan Aktif:</span>
+            <strong className="text-gray-900 font-semibold">
+              {landName || landMeasurement?.locationName || 'Lahan Aktif'}
+            </strong>
+          </div>
           <div>
             <span className="text-gray-500 block">Pemilik Lahan:</span>
             <strong className="text-gray-900 font-semibold">{userName}</strong>
@@ -117,8 +128,12 @@ export default function PrintableSoilReport({
             </strong>
           </div>
           <div>
-            <span className="text-gray-500 block">Waktu Deteksi:</span>
-            <strong className="font-mono tabular-nums text-gray-900 font-semibold">{formattedDate}, {formattedTime} WIB</strong>
+            <span className="text-gray-500 block">Status &amp; Waktu Cek:</span>
+            <strong className="font-mono tabular-nums text-gray-900 font-semibold">
+              {checkStatus === 'BELUM_DICEK'
+                ? 'Belum Dicek Sensor'
+                : `${formattedDate}, ${formattedTime} WIB`}
+            </strong>
           </div>
         </div>
 

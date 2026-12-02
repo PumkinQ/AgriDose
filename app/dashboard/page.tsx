@@ -9,10 +9,13 @@ import DashboardSidebar from '@/components/DashboardSidebar';
 import PrintableSoilReport from '@/components/PrintableSoilReport';
 import PaymentSimulationModal from '@/components/PaymentSimulationModal';
 import { useApp } from '@/lib/context/AppContext';
+import { FREE_MAX_LANDS, weatherInfoToLandWeather } from '@/lib/lands-storage';
 import { calculateFertility, getTopCropRecommendations } from '@/lib/ml-service';
 import { ProTierId } from '@/lib/pricing-data';
 import { SENSOR_PRESETS } from '@/lib/sensor-presets';
 import { CropRecommendation, FertilityAnalysis, SoilData } from '@/lib/types';
+import { fetchLocationWeather } from '@/lib/weather-service';
+import ManualSoilModal from './ManualSoilModal';
 import ScanModal from './ScanModal';
 
 const InteractiveLandMap = dynamic(
@@ -20,27 +23,14 @@ const InteractiveLandMap = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="fixed inset-0 z-50 bg-[#153226]/60 backdrop-blur-sm flex items-center justify-center p-4">
-        <div className="bg-white rounded-2xl px-6 py-5 text-sm font-medium text-[#153226]">
-          Memuat peta satelit interaktif...
-        </div>
+      <div className="w-full h-[380px] sm:h-[430px] lg:h-[460px] bg-[#E8EFE4] animate-pulse flex items-center justify-center text-sm font-medium text-[#153226]/70">
+        Memuat peta satelit GPS interaktif...
       </div>
     ),
   }
 );
 
 type NavKey = 'dashboard' | 'pemetaan' | 'rekomendasi';
-
-interface ZonePlot {
-  id: string;
-  label: string;
-  position: string;
-  areaM2: number;
-  status: 'Subur' | 'Cukup' | 'Kurang Nitrogen';
-  fillColor: string;
-  badgeClass: string;
-  note: string;
-}
 
 interface BarMetric {
   key: string;
@@ -65,117 +55,6 @@ function getPhDescription(ph: number): { label: string; isWarning: boolean } {
   if (ph < 5.5) return { label: 'Asam • Perlu Kapur', isWarning: true };
   if (ph > 7.5) return { label: 'Basa • Perlu Penyesuaian', isWarning: true };
   return { label: 'Cukup • Stabil', isWarning: false };
-}
-
-function getMiniPolygonPoints(points: { lat: number; lng: number }[]): string {
-  if (points.length < 3) return '4,4 32,4 32,22 4,22';
-  const lats = points.map((p) => p.lat);
-  const lngs = points.map((p) => p.lng);
-  const minLat = Math.min(...lats);
-  const maxLat = Math.max(...lats);
-  const minLng = Math.min(...lngs);
-  const maxLng = Math.max(...lngs);
-  const spanLng = Math.max(1e-6, maxLng - minLng);
-  const spanLat = Math.max(1e-6, maxLat - minLat);
-  return points
-    .map((p) => {
-      const x = 4 + ((p.lng - minLng) / spanLng) * 28;
-      const y = 22 - ((p.lat - minLat) / spanLat) * 18;
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(' ');
-}
-
-function buildZonePlots(soilData: SoilData, fertility: FertilityAnalysis | null, totalArea: number): ZonePlot[] {
-  const safeArea = Math.max(4, totalArea);
-  const q1 = Math.round(safeArea * 0.25);
-  const q2 = Math.round(safeArea * 0.25);
-  const q3 = Math.round(safeArea * 0.25);
-  const q4 = Math.max(1, safeArea - q1 - q2 - q3);
-
-  const score = fertility?.score ?? 76;
-  const nLow = soilData.nitrogen < 22;
-  const pLow = soilData.phosphorus < 20;
-  const kHigh = soilData.potassium >= 45;
-
-  const plotA1Status: ZonePlot['status'] = nLow
-    ? 'Kurang Nitrogen'
-    : score >= 75
-      ? 'Subur'
-      : 'Cukup';
-
-  const plotA2Status: ZonePlot['status'] =
-    soilData.nitrogen < 15 || pLow ? 'Kurang Nitrogen' : score >= 70 ? 'Subur' : 'Cukup';
-
-  const plotB1Status: ZonePlot['status'] = score >= 82 ? 'Subur' : 'Cukup';
-
-  const plotB2Status: ZonePlot['status'] = nLow && !kHigh ? 'Kurang Nitrogen' : kHigh ? 'Subur' : 'Cukup';
-
-  const styleFor = (status: ZonePlot['status']) => {
-    if (status === 'Subur') {
-      return {
-        fillColor: '#4B8B57',
-        badgeClass: 'bg-[#4B8B57]/15 text-[#153226] border-[#4B8B57]/35',
-      };
-    }
-    if (status === 'Kurang Nitrogen') {
-      return {
-        fillColor: '#D9A441',
-        badgeClass: 'bg-[#B58B58]/15 text-[#704E22] border-[#B58B58]/40',
-      };
-    }
-    return {
-      fillColor: '#85B865',
-      badgeClass: 'bg-[#85B865]/20 text-[#153226] border-[#85B865]/45',
-    };
-  };
-
-  return [
-    {
-      id: 'A1',
-      label: 'Petak A1',
-      position: 'Utara-Barat',
-      areaM2: q1,
-      status: plotA1Status,
-      ...styleFor(plotA1Status),
-      note:
-        plotA1Status === 'Kurang Nitrogen'
-          ? `Nitrogen terukur ${soilData.nitrogen}/50. Prioritaskan tebar Urea merata di sisi saluran masuk air.`
-          : `Unsur hara dasar seimbang (pH ${soilData.ph.toFixed(1)}). Siap ditanami komoditas utama.`,
-    },
-    {
-      id: 'A2',
-      label: 'Petak A2',
-      position: 'Utara-Timur',
-      areaM2: q2,
-      status: plotA2Status,
-      ...styleFor(plotA2Status),
-      note:
-        plotA2Status === 'Kurang Nitrogen'
-          ? `Cadangan N/P menipis (N ${soilData.nitrogen}/50, P ${soilData.phosphorus}/50). Tambahkan pupuk awal sebelum tanam.`
-          : `Fosfor (${soilData.phosphorus}/50) dan kelembaban ${soilData.moisture}% mendukung perakaran kuat.`,
-    },
-    {
-      id: 'B1',
-      label: 'Petak B1',
-      position: 'Selatan-Barat',
-      areaM2: q3,
-      status: plotB1Status,
-      ...styleFor(plotB1Status),
-      note: `Kelembaban tanah ${soilData.moisture}% dan suhu ${soilData.temperature}°C stabil untuk fase vegetatif.`,
-    },
-    {
-      id: 'B2',
-      label: 'Petak B2',
-      position: 'Selatan-Timur',
-      areaM2: q4,
-      status: plotB2Status,
-      ...styleFor(plotB2Status),
-      note: kHigh
-        ? `Kalium tinggi (${soilData.potassium}/50). Tunda KCl di petak ini untuk cegah pemborosan modal pupuk.`
-        : `Petak bagian hilir siap tanam dengan pemantauan pH berkala (${soilData.ph.toFixed(1)}).`,
-    },
-  ];
 }
 
 function buildNutrientBars(soilData: SoilData, fertility: FertilityAnalysis | null): BarMetric[] {
@@ -264,36 +143,45 @@ function buildNutrientBars(soilData: SoilData, fertility: FertilityAnalysis | nu
 
 export default function DashboardPage() {
   const {
+    savedLands,
+    selectedLandId,
+    activeLand,
+    canAddMoreLands,
+    selectLand,
+    addSavedLand,
+    deleteSavedLand,
+    recordLandCheck,
+    updateLandWeather,
     soilData,
     userPlan,
     proTier,
     userName,
     soilType,
-    setSoilType,
     fieldArea,
-    setFieldArea,
     landMeasurement,
     weatherInfo,
-    applyLandMapping,
     applyPreset,
     activePreset,
     logout,
   } = useApp();
 
   const [mounted, setMounted] = useState(false);
+  const [isAddingMode, setIsAddingMode] = useState(false);
+  const [limitNotice, setLimitNotice] = useState(false);
+  const [refreshingWeather, setRefreshingWeather] = useState(false);
   const [showScan, setShowScan] = useState(false);
-  const [showLandMap, setShowLandMap] = useState(false);
+  const [showManualModal, setShowManualModal] = useState(false);
   const [showSimModal, setShowSimModal] = useState(false);
   const [upgradeModalTier, setUpgradeModalTier] = useState<ProTierId | null>(null);
   const [recommendations, setRecommendations] = useState<CropRecommendation[]>([]);
   const [fertility, setFertility] = useState<FertilityAnalysis | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeNav, setActiveNav] = useState<NavKey>('dashboard');
-  const [selectedPlotId, setSelectedPlotId] = useState<string>('A1');
   const [showAllProCrops, setShowAllProCrops] = useState(false);
 
   const area = fieldArea || 1000;
   const isPro = userPlan === 'pro';
+  const isLandChecked = activeLand.checkStatus === 'SUDAH_DICEK';
 
   useEffect(() => {
     setMounted(true);
@@ -317,6 +205,32 @@ export default function DashboardPage() {
     window.print();
   };
 
+  const handleToggleAddLand = () => {
+    if (isAddingMode) {
+      setIsAddingMode(false);
+      return;
+    }
+    if (!canAddMoreLands) {
+      setLimitNotice(true);
+      return;
+    }
+    setLimitNotice(false);
+    setIsAddingMode(true);
+  };
+
+  const handleRefreshWeather = async () => {
+    setRefreshingWeather(true);
+    const fresh = await fetchLocationWeather(activeLand.center[0], activeLand.center[1]);
+    updateLandWeather(
+      activeLand.id,
+      weatherInfoToLandWeather(
+        fresh,
+        activeLand.weather?.locationName || activeLand.name
+      )
+    );
+    setRefreshingWeather(false);
+  };
+
   const scrollToSection = (nav: NavKey, elementId: string) => {
     setActiveNav(nav);
     const target = document.getElementById(elementId);
@@ -331,12 +245,6 @@ export default function DashboardPage() {
   const donutOffset = donutCircumference - (fertilityScore / 100) * donutCircumference;
 
   const topCrop = recommendations[0]?.crop ?? null;
-  const zonePlots = useMemo(
-    () => buildZonePlots(soilData, fertility, area),
-    [soilData, fertility, area]
-  );
-  const selectedPlot = zonePlots.find((p) => p.id === selectedPlotId) ?? zonePlots[0];
-
   const nutrientBars = useMemo(
     () => buildNutrientBars(soilData, fertility),
     [soilData, fertility]
@@ -389,15 +297,15 @@ export default function DashboardPage() {
     return searchQuery.trim() ? locked.slice(0, 4) : locked.slice(0, 3);
   }, [filteredRecommendations, isPro, searchQuery, topFreeSlugs]);
 
-  const formattedDateTime = mounted
-    ? `${new Date(soilData.timestamp).toLocaleDateString('id-ID', {
+  const formattedDateTime = mounted && isLandChecked && activeLand.lastCheckedAt
+    ? `${new Date(activeLand.lastCheckedAt).toLocaleDateString('id-ID', {
         day: 'numeric',
         month: 'short',
-      })}, ${new Date(soilData.timestamp).toLocaleTimeString('id-ID', {
+      })}, ${new Date(activeLand.lastCheckedAt).toLocaleTimeString('id-ID', {
         hour: '2-digit',
         minute: '2-digit',
       })} WIB`
-    : 'Sesi Aktif';
+    : 'Belum Dicek';
 
   const activePresetObj = SENSOR_PRESETS.find((p) => p.id === activePreset) ?? null;
 
@@ -412,13 +320,15 @@ export default function DashboardPage() {
         recommendations={recommendations}
         userPlan={userPlan}
         userName={userName}
+        landName={activeLand.name}
+        checkStatus={activeLand.checkStatus}
         landMeasurement={landMeasurement}
         weatherInfo={weatherInfo}
       />
 
       {/* Shell Utama Dashboard */}
       <div className="lg:flex min-h-screen bg-[#F4F6F3] text-[#153226] font-sans print:hidden">
-        {/* ==================== 1. SIDEBAR KIRI TETAP (DESKTOP >= 1024px) ==================== */}
+        {/* ==================== SIDEBAR KIRI TETAP (DESKTOP >= 1024px) ==================== */}
         <DashboardSidebar
           activeItem={activeNav}
           isPro={isPro}
@@ -428,7 +338,7 @@ export default function DashboardPage() {
           onLogout={logout}
         />
 
-        {/* ==================== 2. TOP HEADER MOBILE (< 1024px) ==================== */}
+        {/* ==================== TOP HEADER MOBILE (< 1024px) ==================== */}
         <div className="lg:hidden sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#153226]/10 px-4 h-16 flex items-center justify-between">
           <Link href="/" className="inline-flex items-center">
             <BrandLogo size="sm" surface="light" />
@@ -436,9 +346,9 @@ export default function DashboardPage() {
           <button
             type="button"
             onClick={() => setShowScan(true)}
-            className="bg-[#153226] hover:bg-[#214D38] text-white text-sm font-semibold px-4 py-2 rounded-full transition-colors"
+            className="bg-[#1B4332] hover:bg-[#153226] text-white text-sm font-semibold px-4 py-2 rounded-full transition-colors"
           >
-            + Cek Tanah
+            + Cek Lahan
           </button>
         </div>
 
@@ -446,9 +356,8 @@ export default function DashboardPage() {
         <main id="dashboard-top" className="flex-1 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8 max-w-[1440px] w-full mx-auto">
           {/* TOP HEADER BAR */}
           <header className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 mb-6">
-            {/* Kiri: Pill Putih Pencarian + Jenis Tanah + Luas Lahan */}
+            {/* Kiri: Pill Pencarian Komoditas + Info Lahan Aktif */}
             <div className="bg-white rounded-2xl xl:rounded-full px-4 py-2.5 border border-[#153226]/10 flex flex-wrap md:flex-nowrap items-center gap-3 flex-1">
-              {/* Input Cari Komoditas */}
               <div className="flex items-center gap-2 flex-1 min-w-[180px]">
                 <svg
                   className="w-4 h-4 text-[#153226]/55 shrink-0"
@@ -475,106 +384,69 @@ export default function DashboardPage() {
 
               <div className="hidden md:block h-5 w-px bg-[#153226]/12 shrink-0" />
 
-              {/* Pemilih Cepat Jenis Tanah */}
-              <div className="flex items-center gap-2 shrink-0">
-                <label htmlFor="soilTypeSelect" className="text-xs font-medium text-[#153226]/65">
-                  Tanah:
-                </label>
-                <select
-                  id="soilTypeSelect"
-                  value={soilType}
-                  onChange={(e) => setSoilType(e.target.value)}
-                  className="bg-[#F4F6F3] rounded-full px-3 py-1 text-[14px] font-medium text-[#153226] outline-none cursor-pointer border border-[#153226]/10 focus:border-[#214D38]"
-                >
-                  <option value="Lempung">Tanah Lempung</option>
-                  <option value="Lempung Berpasir">Lempung Berpasir</option>
-                  <option value="Liat">Tanah Liat</option>
-                  <option value="Pasir">Tanah Pasir</option>
-                  <option value="Humus">Tanah Humus</option>
-                </select>
-              </div>
-
-              <div className="hidden md:block h-5 w-px bg-[#153226]/12 shrink-0" />
-
-              {/* Input Luas Lahan (m²) */}
-              <div className="flex items-center gap-1.5 shrink-0">
-                <label htmlFor="fieldAreaInput" className="text-xs font-medium text-[#153226]/65">
-                  Luas:
-                </label>
-                <div className="flex items-center bg-[#F4F6F3] border border-[#153226]/10 rounded-full px-3 py-1">
-                  <input
-                    id="fieldAreaInput"
-                    type="number"
-                    min={1}
-                    max={1000000}
-                    value={fieldArea || ''}
-                    onChange={(e) => {
-                      const val = parseInt(e.target.value, 10);
-                      setFieldArea(isNaN(val) ? 0 : val);
-                    }}
-                    className="w-20 bg-transparent font-mono tabular-nums text-[14px] font-semibold text-[#153226] outline-none"
-                    placeholder="1000"
-                  />
-                  <span className="font-mono text-xs font-medium text-[#153226]/70">m²</span>
-                </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm shrink-0">
+                <span className="font-semibold text-[#153226]">{activeLand.name}</span>
+                <span className="text-[#153226]/35">&bull;</span>
+                <span className="text-[#153226]/75">{activeLand.soilType}</span>
+                <span className="font-mono tabular-nums bg-[#F5F7F5] border border-[#153226]/10 px-2.5 py-0.5 rounded-full font-semibold text-[#1B4332]">
+                  {area.toLocaleString('id')} m²
+                </span>
               </div>
             </div>
 
-            {/* Kanan: Cetak Laporan A4 + Simulasi ESP32 + Profil */}
-            <div className="flex flex-wrap items-center justify-between xl:justify-end gap-3 shrink-0">
-              <div className="flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={handlePrint}
-                  className="bg-[#153226] hover:bg-[#214D38] text-white rounded-full px-4 py-2.5 text-sm font-medium inline-flex items-center gap-2 transition-colors"
+            {/* Kanan: Cetak Laporan + Simulasi ESP32 + Profil */}
+            <div className="flex flex-wrap items-center justify-between xl:justify-end gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={handlePrint}
+                className="bg-[#153226] hover:bg-[#214D38] text-white rounded-full px-4 py-2.5 text-sm font-medium inline-flex items-center gap-2 transition-colors"
+              >
+                <svg
+                  className="w-4 h-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
                 >
-                  <svg
-                    className="w-4 h-4"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={1.8}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <polyline points="6 9 6 2 18 2 18 9" />
-                    <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
-                    <rect x="6" y="14" width="12" height="8" />
-                  </svg>
-                  <span>Cetak Laporan A4</span>
-                </button>
+                  <polyline points="6 9 6 2 18 2 18 9" />
+                  <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+                  <rect x="6" y="14" width="12" height="8" />
+                </svg>
+                <span>Cetak Rapor (A4)</span>
+              </button>
 
-                <button
-                  type="button"
-                  onClick={() => setShowSimModal(true)}
-                  aria-label="Buka Panel Simulasi ESP32"
-                  title="Simulasi Sensor ESP32"
-                  className="bg-white hover:bg-[#F4F6F3] border border-[#153226]/12 text-[#153226] rounded-full px-3.5 py-2.5 text-sm font-medium inline-flex items-center gap-2 transition-colors"
+              <button
+                type="button"
+                onClick={() => setShowSimModal(true)}
+                aria-label="Buka Panel Simulasi Sensor"
+                title="Simulasi Sensor ESP32"
+                className="bg-white hover:bg-[#F5F7F5] border border-[#153226]/12 text-[#153226] rounded-full px-3.5 py-2.5 text-sm font-medium inline-flex items-center gap-2 transition-colors"
+              >
+                <svg
+                  className="w-4 h-4 text-[#214D38]"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
                 >
-                  <svg
-                    className="w-4 h-4 text-[#214D38]"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={1.8}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <line x1="4" y1="21" x2="4" y2="14" />
-                    <line x1="4" y1="10" x2="4" y2="3" />
-                    <line x1="12" y1="21" x2="12" y2="12" />
-                    <line x1="12" y1="8" x2="12" y2="3" />
-                    <line x1="20" y1="21" x2="20" y2="16" />
-                    <line x1="20" y1="12" x2="20" y2="3" />
-                    <line x1="1" y1="14" x2="7" y2="14" />
-                    <line x1="9" y1="8" x2="15" y2="8" />
-                    <line x1="17" y1="16" x2="23" y2="16" />
-                  </svg>
-                  <span className="hidden sm:inline">Simulasi ESP32</span>
-                </button>
-              </div>
+                  <line x1="4" y1="21" x2="4" y2="14" />
+                  <line x1="4" y1="10" x2="4" y2="3" />
+                  <line x1="12" y1="21" x2="12" y2="12" />
+                  <line x1="12" y1="8" x2="12" y2="3" />
+                  <line x1="20" y1="21" x2="20" y2="16" />
+                  <line x1="20" y1="12" x2="20" y2="3" />
+                  <line x1="1" y1="14" x2="7" y2="14" />
+                  <line x1="9" y1="8" x2="15" y2="8" />
+                  <line x1="17" y1="16" x2="23" y2="16" />
+                </svg>
+                <span className="hidden sm:inline">Simulasi Sensor</span>
+              </button>
 
               {/* Blok Profil User */}
               <Link
@@ -598,187 +470,555 @@ export default function DashboardPage() {
             </div>
           </header>
 
-          {/* ==================== 3. BARIS 1 — GRID 3 KARTU SEJAJAR ==================== */}
+          {/* ==================== BARIS 1 (FULL WIDTH): PEMETAAN GPS & DAFTAR LAHAN ==================== */}
+          <section
+            id="pemetaan-zona"
+            className="scroll-mt-20 bg-white rounded-2xl border border-[#153226]/10 shadow-[0_8px_30px_rgba(21,50,38,0.04)] overflow-hidden mb-6"
+          >
+            {/* Header Kartu Peta GPS */}
+            <div className="px-5 sm:px-6 py-4 border-b border-[#153226]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-lg font-semibold text-[#153226] tracking-tight">
+                    Pemetaan Lahan GPS
+                  </h1>
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                      isLandChecked
+                        ? 'bg-[#A8D663]/25 text-[#153226]'
+                        : 'bg-[#B58B58]/15 text-[#704E22]'
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        isLandChecked ? 'bg-[#214D38]' : 'bg-[#B58B58]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    {isLandChecked ? 'Sudah Dicek' : 'Belum Dicek'}
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm text-[#153226]/70 mt-0.5">
+                  <span className="font-medium text-[#153226]">{activeLand.name}</span> &bull;{' '}
+                  {activeLand.weather?.locationName || 'Lokasi Lahan'} &bull;{' '}
+                  <span className="font-mono tabular-nums text-[#153226]/80">
+                    ({activeLand.center[0].toFixed(5)}, {activeLand.center[1].toFixed(5)})
+                  </span>
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleToggleAddLand}
+                  className={`rounded-xl px-4 py-2.5 text-sm font-medium transition-colors inline-flex items-center gap-2 ${
+                    isAddingMode
+                      ? 'border border-[#153226]/20 bg-[#F5F7F5] text-[#173326] hover:bg-[#EAECE8]'
+                      : 'bg-[#1B4332] hover:bg-[#153226] text-white'
+                  }`}
+                >
+                  {isAddingMode ? (
+                    <span>Batal Tambah Lahan</span>
+                  ) : (
+                    <>
+                      <span>+ Tambah Lahan</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Peringatan Batas Lahan Paket Gratis */}
+            {limitNotice && !isPro && (
+              <div className="px-5 sm:px-6 py-3 bg-[#B58B58]/10 border-b border-[#B58B58]/25 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-[#704E22]">
+                <span>
+                  Akun Gratis maksimal menyimpan{' '}
+                  <span className="font-mono font-semibold">{FREE_MAX_LANDS}</span> petak lahan.
+                  Hapus salah satu lahan atau buka lahan tanpa batas di Mitra Pro.
+                </span>
+                <Link
+                  href="/pricing"
+                  className="font-semibold text-[#1B4332] hover:underline shrink-0"
+                >
+                  Lihat Paket Mitra Pro &rarr;
+                </Link>
+              </div>
+            )}
+
+            {/* Isi Grid 2 Kolom: Peta Satelit Kiri (8) + Daftar & Aksi Lahan Kanan (4) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12">
+              {/* Kiri: Komponen Peta Interaktif Besar */}
+              <div className="lg:col-span-8 min-w-0">
+                <InteractiveLandMap
+                  savedLands={savedLands}
+                  selectedLandId={selectedLandId}
+                  isAddingMode={isAddingMode}
+                  onSelectLand={(id) => {
+                    selectLand(id);
+                    setLimitNotice(false);
+                  }}
+                  onSaveNewLand={(land) => {
+                    const res = addSavedLand(land);
+                    if (res.ok) {
+                      setIsAddingMode(false);
+                      setLimitNotice(false);
+                    }
+                    return res;
+                  }}
+                  onCancelAddMode={() => setIsAddingMode(false)}
+                />
+              </div>
+
+              {/* Kanan: Daftar Lahan Tersimpan & Panel Aksi Lahan Aktif */}
+              <aside className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-[#153226]/10 p-5 flex flex-col justify-between bg-[#FAFBF9]">
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <h2 className="text-sm font-semibold text-[#153226]">
+                      Lahan Tersimpan
+                    </h2>
+                    <span className="font-mono tabular-nums text-xs font-semibold px-2.5 py-0.5 rounded-full bg-white border border-[#153226]/10 text-[#153226]/75">
+                      {isPro
+                        ? `${savedLands.length} petak`
+                        : `${savedLands.length}/${FREE_MAX_LANDS} Gratis`}
+                    </span>
+                  </div>
+
+                  {/* Daftar Lahan (scrollable jika >3) */}
+                  <div className="max-h-[300px] lg:max-h-[330px] overflow-y-auto space-y-2.5 pr-1">
+                    {savedLands.map((land) => {
+                      const isSelected = land.id === activeLand.id;
+                      const checked = land.checkStatus === 'SUDAH_DICEK';
+                      return (
+                        <div
+                          key={land.id}
+                          onClick={() => {
+                            if (!isAddingMode) selectLand(land.id);
+                          }}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if ((e.key === 'Enter' || e.key === ' ') && !isAddingMode) {
+                              e.preventDefault();
+                              selectLand(land.id);
+                            }
+                          }}
+                          className={`rounded-xl p-3.5 border transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-white border-[#1B4332] ring-1 ring-[#1B4332]/20 shadow-sm'
+                              : 'bg-white/80 hover:bg-white border-[#153226]/10'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2 mb-1.5">
+                            <div className="min-w-0">
+                              <div className="text-sm font-semibold text-[#153226] truncate">
+                                {land.name}
+                              </div>
+                              <div className="text-xs text-[#153226]/60 truncate">
+                                {land.soilType}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                  checked
+                                    ? 'bg-[#A8D663]/25 text-[#153226]'
+                                    : 'bg-[#B58B58]/15 text-[#704E22]'
+                                }`}
+                              >
+                                {checked ? 'Sudah Dicek' : 'Belum Dicek'}
+                              </span>
+
+                              {savedLands.length > 1 && (
+                                <button
+                                  type="button"
+                                  title={`Hapus ${land.name}`}
+                                  aria-label={`Hapus ${land.name}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    deleteSavedLand(land.id);
+                                    setLimitNotice(false);
+                                  }}
+                                  className="w-7 h-7 rounded-lg text-[#153226]/45 hover:text-red-700 hover:bg-red-50 flex items-center justify-center transition-colors"
+                                >
+                                  <svg
+                                    className="w-3.5 h-3.5"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth={1.9}
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    aria-hidden="true"
+                                  >
+                                    <polyline points="3 6 5 6 21 6" />
+                                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                                  </svg>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2 text-xs text-[#153226]/75 pt-1.5 border-t border-[#153226]/8">
+                            <span className="font-mono tabular-nums">
+                              &plusmn; {land.lengthM} &times; {land.widthM} m
+                            </span>
+                            <span className="font-mono tabular-nums font-semibold text-[#1B4332]">
+                              {land.areaM2.toLocaleString('id')} m&sup2;
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Info Freemium halus */}
+                  {!isPro && (
+                    <div className="mt-3 rounded-xl bg-white border border-[#153226]/10 px-3 py-2 text-[11px] text-[#153226]/70 flex items-center justify-between gap-2">
+                      <span>Maksimal 2 lahan di Paket Gratis.</span>
+                      <Link
+                        href="/pricing"
+                        className="font-semibold text-[#1B4332] hover:underline shrink-0"
+                      >
+                        Mitra Pro &rarr;
+                      </Link>
+                    </div>
+                  )}
+                </div>
+
+                {/* Panel Aksi Lahan Aktif */}
+                <div className="pt-4 mt-4 border-t border-[#153226]/10">
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#153226]/70 mb-2.5">
+                    <span className="font-semibold text-[#153226] truncate">
+                      Petak Aktif: {activeLand.name}
+                    </span>
+                    <span className="font-mono tabular-nums font-semibold text-[#1B4332] shrink-0">
+                      {activeLand.areaM2.toLocaleString('id')} m&sup2;
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowScan(true)}
+                    className="w-full bg-[#1B4332] hover:bg-[#153226] text-white font-semibold py-3 px-4 rounded-xl text-sm flex items-center justify-center gap-2 transition-colors active:scale-[0.99]"
+                  >
+                    <svg
+                      className="w-4 h-4 text-[#A8D663]"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 20v-7" />
+                      <path d="M9 13h6" />
+                      <circle cx="12" cy="7" r="3" />
+                      <path d="M6.5 9.5a7.5 7.5 0 0 1 0-5" />
+                      <path d="M17.5 4.5a7.5 7.5 0 0 1 0 5" />
+                    </svg>
+                    <span>Cek Lahan Ini (Sensor IoT)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowManualModal(true)}
+                    className="w-full border border-[#153226]/20 bg-white hover:bg-[#F5F7F5] text-[#173326] font-medium py-2.5 px-4 rounded-xl text-sm mt-2 transition-colors"
+                  >
+                    Input Data Tanah Manual
+                  </button>
+                </div>
+              </aside>
+            </div>
+          </section>
+
+          {/* ==================== BARIS 2 — GRID 3 KARTU SEJAJAR ==================== */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-5">
-            {/* KARTU 1 — KONDISI TANAH SAAT INI */}
-            <section className="bg-white rounded-2xl border border-[#153226]/10 p-6 flex flex-col justify-between">
+            {/* KARTU 1 — KONDISI TANAH LAHAN AKTIF */}
+            <section className="bg-white rounded-2xl border border-[#153226]/10 shadow-[0_8px_30px_rgba(21,50,38,0.04)] p-6 flex flex-col justify-between">
               <div className="flex items-center justify-between gap-2 mb-4">
-                <h2 className="text-base font-semibold text-[#153226]">Kondisi Tanah</h2>
-                <span className="font-mono tabular-nums text-xs text-[#153226]/65">
+                <div>
+                  <h2 className="text-base font-semibold text-[#153226]">
+                    Kondisi Tanah Lahan Aktif
+                  </h2>
+                  <p className="text-xs text-[#153226]/65 truncate">{activeLand.name}</p>
+                </div>
+                <span
+                  className={`font-mono tabular-nums text-xs px-2.5 py-1 rounded-full ${
+                    isLandChecked
+                      ? 'bg-[#F5F7F5] text-[#153226]/75'
+                      : 'bg-[#B58B58]/15 text-[#704E22] font-semibold'
+                  }`}
+                >
                   {formattedDateTime}
                 </span>
               </div>
 
-              {/* Tengah: pH Besar Kiri + Donut Gauge Kanan */}
-              <div className="flex items-center justify-between gap-4 my-2">
-                <div>
-                  <span className="text-xs font-medium text-[#153226]/60 block mb-1">
-                    Derajat Keasaman
-                  </span>
-                  <div className="text-4xl font-mono tabular-nums font-bold text-[#153226] tracking-tight leading-none">
-                    pH {soilData.ph.toFixed(1)}
+              {!isLandChecked ? (
+                <div className="flex-1 flex flex-col justify-between gap-4">
+                  <div className="rounded-xl border border-[#B58B58]/40 bg-[#B58B58]/10 p-4 space-y-2">
+                    <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#704E22]">
+                      <span className="w-2 h-2 rounded-full bg-[#B58B58]" aria-hidden="true" />
+                      <span>Belum Ada Pembacaan Sensor</span>
+                    </div>
+                    <p className="text-sm text-[#173326] leading-relaxed">
+                      Lahan ini belum dicek. Klik{' '}
+                      <strong className="font-semibold">&lsquo;Cek Lahan Ini&rsquo;</strong> untuk
+                      membaca kesuburan tanah.
+                    </p>
                   </div>
-                  <div className="mt-2.5 inline-flex items-center gap-1.5 text-[14px] font-medium">
-                    <span
-                      className={`w-2 h-2 rounded-full ${
-                        phInfo.isWarning ? 'bg-[#B58B58]' : 'bg-[#214D38]'
-                      }`}
-                      aria-hidden="true"
-                    />
-                    <span className={phInfo.isWarning ? 'text-[#704E22]' : 'text-[#153226]'}>
-                      {phInfo.label}
-                    </span>
-                  </div>
-                </div>
 
-                {/* SVG Donut Gauge Skor Kesuburan */}
-                <div className="flex flex-col items-center shrink-0">
-                  <div className="relative w-28 h-28 flex items-center justify-center">
-                    <svg className="w-full h-full -rotate-90" viewBox="0 0 110 110">
-                      <defs>
-                        <linearGradient id="fertilityGaugeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                          <stop offset="0%" stopColor="#153226" />
-                          <stop offset="100%" stopColor="#A8D663" />
-                        </linearGradient>
-                      </defs>
-                      <circle
-                        cx="55"
-                        cy="55"
-                        r="44"
-                        fill="none"
-                        stroke="#F4F6F3"
-                        strokeWidth="11"
-                      />
-                      <circle
-                        cx="55"
-                        cy="55"
-                        r="44"
-                        fill="none"
-                        stroke="url(#fertilityGaugeGrad)"
-                        strokeWidth="11"
-                        strokeLinecap="round"
-                        strokeDasharray={donutCircumference}
-                        strokeDashoffset={donutOffset}
-                        className="transition-all duration-700"
-                      />
-                    </svg>
-                    <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                      <span className="font-mono tabular-nums text-xl font-bold text-[#153226] leading-none">
-                        {fertilityScore}
-                        <span className="text-xs font-medium text-[#153226]/55">/100</span>
+                  <div className="grid grid-cols-3 divide-x divide-[#153226]/10 border-t border-[#153226]/10 pt-4">
+                    <div className="pr-2">
+                      <span className="text-xs text-[#153226]/60 block mb-1">pH Tanah</span>
+                      <span className="font-mono tabular-nums text-[15px] font-bold text-[#153226]/45">
+                        &mdash;
                       </span>
-                      <span className="text-[11px] font-medium text-[#153226]/65 mt-1">
-                        Skor Subur
+                    </div>
+                    <div className="px-3">
+                      <span className="text-xs text-[#153226]/60 block mb-1">Kelembaban</span>
+                      <span className="font-mono tabular-nums text-[15px] font-bold text-[#153226]/45">
+                        &mdash;
+                      </span>
+                    </div>
+                    <div className="pl-3">
+                      <span className="text-xs text-[#153226]/60 block mb-1">Skor Subur</span>
+                      <span className="font-mono tabular-nums text-[15px] font-bold text-[#153226]/45">
+                        &mdash;
                       </span>
                     </div>
                   </div>
-                  <span className="text-xs font-semibold text-[#214D38] mt-1">
-                    {fertility?.label ?? 'Cukup Subur'}
-                  </span>
+                </div>
+              ) : (
+                <>
+                  {/* Tengah: pH Besar Kiri + Donut Gauge Kanan */}
+                  <div className="flex items-center justify-between gap-4 my-2">
+                    <div>
+                      <span className="text-xs font-medium text-[#153226]/60 block mb-1">
+                        Derajat Keasaman
+                      </span>
+                      <div className="text-4xl font-mono tabular-nums font-bold text-[#153226] tracking-tight leading-none">
+                        pH {soilData.ph.toFixed(1)}
+                      </div>
+                      <div className="mt-2.5 inline-flex items-center gap-1.5 text-[14px] font-medium">
+                        <span
+                          className={`w-2 h-2 rounded-full ${
+                            phInfo.isWarning ? 'bg-[#B58B58]' : 'bg-[#214D38]'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span className={phInfo.isWarning ? 'text-[#704E22]' : 'text-[#153226]'}>
+                          {phInfo.label}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* SVG Donut Gauge Skor Kesuburan */}
+                    <div className="flex flex-col items-center shrink-0">
+                      <div className="relative w-28 h-28 flex items-center justify-center">
+                        <svg className="w-full h-full -rotate-90" viewBox="0 0 110 110">
+                          <defs>
+                            <linearGradient id="fertilityGaugeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                              <stop offset="0%" stopColor="#153226" />
+                              <stop offset="100%" stopColor="#A8D663" />
+                            </linearGradient>
+                          </defs>
+                          <circle
+                            cx="55"
+                            cy="55"
+                            r="44"
+                            fill="none"
+                            stroke="#E9EEEB"
+                            strokeWidth="11"
+                          />
+                          <circle
+                            cx="55"
+                            cy="55"
+                            r="44"
+                            fill="none"
+                            stroke="url(#fertilityGaugeGrad)"
+                            strokeWidth="11"
+                            strokeLinecap="round"
+                            strokeDasharray={donutCircumference}
+                            strokeDashoffset={donutOffset}
+                            className="transition-all duration-700"
+                          />
+                        </svg>
+                        <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                          <span className="font-mono tabular-nums text-xl font-bold text-[#153226] leading-none">
+                            {fertilityScore}
+                            <span className="text-xs font-medium text-[#153226]/55">/100</span>
+                          </span>
+                          <span className="text-[11px] font-medium text-[#153226]/65 mt-1">
+                            Skor Subur
+                          </span>
+                        </div>
+                      </div>
+                      <span className="text-xs font-semibold text-[#214D38] mt-1">
+                        {fertility?.label ?? 'Cukup Subur'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Bawah: 3 Kolom Dipisah Garis Tipis */}
+                  <div className="grid grid-cols-3 divide-x divide-[#153226]/10 border-t border-[#153226]/10 pt-4 mt-4">
+                    <div className="pr-2">
+                      <div className="flex items-center gap-1 text-xs text-[#153226]/65 mb-1">
+                        <svg
+                          className="w-3.5 h-3.5 text-[#214D38]"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={1.8}
+                          aria-hidden="true"
+                        >
+                          <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+                        </svg>
+                        <span>Kelembaban</span>
+                      </div>
+                      <div className="font-mono tabular-nums text-[15px] font-bold text-[#153226]">
+                        {soilData.moisture}%
+                      </div>
+                    </div>
+
+                    <div className="px-3">
+                      <div className="flex items-center gap-1 text-xs text-[#153226]/65 mb-1">
+                        <svg
+                          className="w-3.5 h-3.5 text-[#214D38]"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={1.8}
+                          aria-hidden="true"
+                        >
+                          <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z" />
+                        </svg>
+                        <span>Suhu</span>
+                      </div>
+                      <div className="font-mono tabular-nums text-[15px] font-bold text-[#153226]">
+                        {soilData.temperature}°C
+                      </div>
+                    </div>
+
+                    <div className="pl-3">
+                      <div className="flex items-center gap-1 text-xs text-[#153226]/65 mb-1">
+                        <svg
+                          className="w-3.5 h-3.5 text-[#214D38]"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={1.8}
+                          aria-hidden="true"
+                        >
+                          <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+                        </svg>
+                        <span>Kadar Pupuk</span>
+                      </div>
+                      <div className="font-mono tabular-nums text-[15px] font-bold text-[#153226]">
+                        {soilData.ec.toFixed(1)}
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+            </section>
+
+            {/* KARTU 2 — CUACA & CURAH HUJAN GPS LAHAN */}
+            <section className="bg-white rounded-2xl border border-[#153226]/10 shadow-[0_8px_30px_rgba(21,50,38,0.04)] p-6 flex flex-col justify-between">
+              <div>
+                <div className="flex items-start justify-between gap-2 mb-3">
+                  <div>
+                    <h2 className="text-base font-semibold text-[#153226]">
+                      Cuaca &amp; Curah Hujan GPS
+                    </h2>
+                    <p className="text-xs text-[#153226]/65 truncate">
+                      {activeLand.weather?.locationName || activeLand.name}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleRefreshWeather}
+                    disabled={refreshingWeather}
+                    className="text-xs font-medium px-2.5 py-1 rounded-lg bg-[#F5F7F5] hover:bg-[#EAECE8] text-[#173326] transition-colors shrink-0 disabled:opacity-60"
+                  >
+                    {refreshingWeather ? 'Memuat...' : 'Perbarui'}
+                  </button>
+                </div>
+
+                {/* Suhu Udara Utama + Curah Hujan */}
+                <div className="flex items-center justify-between gap-3 my-3">
+                  <div>
+                    <span className="text-xs text-[#153226]/60 block">Kondisi Saat Ini</span>
+                    <div className="font-mono tabular-nums text-3xl font-bold text-[#153226] tracking-tight">
+                      {weatherInfo.temperatureC}°C
+                    </div>
+                    <span className="text-sm font-medium text-[#1B4332]">
+                      {weatherInfo.conditionLabel}
+                    </span>
+                  </div>
+
+                  <div className="bg-[#F5F7F5] border border-[#153226]/8 rounded-xl px-3.5 py-2.5 text-right">
+                    <span className="text-[11px] font-medium text-[#153226]/65 block">
+                      Curah Hujan (Acuan AI)
+                    </span>
+                    <span className="font-mono tabular-nums text-lg font-bold text-[#153226]">
+                      &plusmn; {weatherInfo.monthlyRainfallMm} mm
+                    </span>
+                    <span className="text-[11px] text-[#153226]/60 block">per bulan</span>
+                  </div>
+                </div>
+
+                {/* Metrik Udara & Angin */}
+                <div className="grid grid-cols-2 gap-3 my-3">
+                  <div className="bg-[#F5F7F5] border border-[#153226]/8 rounded-xl px-3 py-2">
+                    <span className="text-[11px] text-[#153226]/65 block">Kelembaban Udara</span>
+                    <span className="font-mono tabular-nums text-sm font-bold text-[#153226]">
+                      {weatherInfo.humidityPct}%
+                    </span>
+                  </div>
+                  <div className="bg-[#F5F7F5] border border-[#153226]/8 rounded-xl px-3 py-2">
+                    <span className="text-[11px] text-[#153226]/65 block">Kecepatan Angin</span>
+                    <span className="font-mono tabular-nums text-sm font-bold text-[#153226]">
+                      {weatherInfo.windSpeedKmh} km/j
+                    </span>
+                  </div>
                 </div>
               </div>
 
-              {/* Bawah: 3 Kolom Dipisah Garis Tipis */}
-              <div className="grid grid-cols-3 divide-x divide-[#153226]/10 border-t border-[#153226]/10 pt-4 mt-4">
-                <div className="pr-2">
-                  <div className="flex items-center gap-1 text-xs text-[#153226]/65 mb-1">
-                    <svg
-                      className="w-3.5 h-3.5 text-[#214D38]"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth={1.8}
-                      aria-hidden="true"
-                    >
-                      <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
-                    </svg>
-                    <span>Kelembaban</span>
-                  </div>
-                  <div className="font-mono tabular-nums text-[15px] font-bold text-[#153226]">
-                    {soilData.moisture}%
-                  </div>
-                </div>
-
-                <div className="px-3">
-                  <div className="flex items-center gap-1 text-xs text-[#153226]/65 mb-1">
-                    <svg
-                      className="w-3.5 h-3.5 text-[#214D38]"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth={1.8}
-                      aria-hidden="true"
-                    >
-                      <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z" />
-                    </svg>
-                    <span>Suhu</span>
-                  </div>
-                  <div className="font-mono tabular-nums text-[15px] font-bold text-[#153226]">
-                    {soilData.temperature}°C
-                  </div>
-                </div>
-
-                <div className="pl-3">
-                  <div className="flex items-center gap-1 text-xs text-[#153226]/65 mb-1">
-                    <svg
-                      className="w-3.5 h-3.5 text-[#214D38]"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth={1.8}
-                      aria-hidden="true"
-                    >
-                      <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-                    </svg>
-                    <span>Kadar Pupuk</span>
-                  </div>
-                  <div className="font-mono tabular-nums text-[15px] font-bold text-[#153226]">
-                    {soilData.ec.toFixed(1)}
-                  </div>
-                </div>
-              </div>
-
-              {/* Strip Cuaca Lokasi & Anjuran Pemupukan */}
-              <div className="mt-3.5 pt-3.5 border-t border-[#153226]/10 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#153226]/75">
-                  <span className="font-semibold text-[#153226]">
-                    Cuaca: {weatherInfo.conditionLabel} ({weatherInfo.temperatureC}°C)
-                  </span>
-                  <span className="font-mono tabular-nums">
-                    Hujan ±{weatherInfo.monthlyRainfallMm} mm/bln &bull; Angin {weatherInfo.windSpeedKmh} km/j
-                  </span>
-                </div>
-                <div
-                  className={`rounded-xl px-3 py-2 text-xs leading-snug border ${
-                    weatherInfo.isHeavyRain
-                      ? 'bg-[#B58B58]/15 border-[#B58B58]/45 text-[#704E22] font-medium'
-                      : 'bg-[#F4F6F3] border-[#153226]/10 text-[#153226]/80'
-                  }`}
-                >
-                  {weatherInfo.fertilizeAdvice}
-                </div>
+              {/* Saran Waktu Pemupukan */}
+              <div
+                className={`rounded-xl px-3.5 py-2.5 text-xs leading-snug border ${
+                  weatherInfo.isHeavyRain
+                    ? 'bg-[#B58B58]/15 border-[#B58B58]/40 text-[#704E22] font-medium'
+                    : 'bg-[#F5F7F5] border-[#153226]/10 text-[#153226]/85'
+                }`}
+              >
+                <span className="font-semibold block mb-0.5 text-[#153226]">
+                  Saran Waktu Pemupukan:
+                </span>
+                {weatherInfo.fertilizeAdvice}
               </div>
             </section>
 
-            {/* KARTU 2 — PANDUAN FASE TANAM */}
-            <section className="bg-white rounded-2xl border border-[#153226]/10 p-6 flex flex-col justify-between">
+            {/* KARTU 3 — ALUR TANAM UTAMA */}
+            <section className="bg-white rounded-2xl border border-[#153226]/10 shadow-[0_8px_30px_rgba(21,50,38,0.04)] p-6 flex flex-col justify-between">
               <div className="flex items-center justify-between gap-2 mb-3">
                 <h2 className="text-base font-semibold text-[#153226]">Alur Tanam Utama</h2>
                 {topCrop ? (
                   <Link
                     href={`/crops/${topCrop.slug}`}
-                    className="bg-[#F4F6F3] hover:bg-[#EAECE8] border border-[#153226]/10 text-[#153226] text-xs font-medium px-3 py-1 rounded-full truncate max-w-[165px] transition-colors"
+                    className="bg-[#F5F7F5] hover:bg-[#EAECE8] border border-[#153226]/10 text-[#153226] text-xs font-medium px-3 py-1 rounded-full truncate max-w-[165px] transition-colors"
                   >
-                    {topCrop.emoji} {topCrop.name}
+                    {topCrop.name} &rarr;
                   </Link>
                 ) : (
-                  <span className="bg-[#F4F6F3] text-[#153226]/70 text-xs font-medium px-3 py-1 rounded-full">
+                  <span className="bg-[#F5F7F5] text-[#153226]/70 text-xs font-medium px-3 py-1 rounded-full">
                     Memuat...
                   </span>
                 )}
               </div>
 
-              {/* Kotak Gelap Info Musim & Panen di Atas Kurva */}
               <div className="flex items-center justify-between gap-2 mb-2">
                 <div className="inline-flex items-center gap-2 bg-[#153226] text-white rounded-xl px-3 py-1.5 text-xs font-medium">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#A8D663]" aria-hidden="true" />
@@ -793,24 +1033,26 @@ export default function DashboardPage() {
 
               {/* Kurva Halus SVG Naik dengan 3 Titik Fase */}
               <div className="relative my-1">
-                <svg viewBox="0 0 320 110" className="w-full h-28 overflow-visible" role="img" aria-label="Kurva pertumbuhan tanaman 3 fase">
+                <svg
+                  viewBox="0 0 320 110"
+                  className="w-full h-28 overflow-visible"
+                  role="img"
+                  aria-label="Kurva pertumbuhan tanaman 3 fase"
+                >
                   <defs>
                     <linearGradient id="growthAreaGrad" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor="#A8D663" stopOpacity="0.32" />
                       <stop offset="100%" stopColor="#A8D663" stopOpacity="0.02" />
                     </linearGradient>
                   </defs>
-                  {/* Garis Panduan Horizontal Tipis */}
                   <line x1="16" y1="92" x2="304" y2="92" stroke="#153226" strokeOpacity="0.08" strokeDasharray="3 3" />
                   <line x1="16" y1="56" x2="304" y2="56" stroke="#153226" strokeOpacity="0.08" strokeDasharray="3 3" />
 
-                  {/* Area Bawah Kurva */}
                   <path
                     d="M 28 88 C 85 88, 108 56, 160 52 C 212 48, 240 22, 292 20 L 292 98 L 28 98 Z"
                     fill="url(#growthAreaGrad)"
                   />
 
-                  {/* Garis Kurva Pertumbuhan */}
                   <path
                     d="M 28 88 C 85 88, 108 56, 160 52 C 212 48, 240 22, 292 20"
                     fill="none"
@@ -819,7 +1061,6 @@ export default function DashboardPage() {
                     strokeLinecap="round"
                   />
 
-                  {/* 3 Titik Fase */}
                   {[
                     { cx: 28, cy: 88, label: 'Semai' },
                     { cx: 160, cy: 52, label: 'Pindah Tanam' },
@@ -862,149 +1103,22 @@ export default function DashboardPage() {
                 </div>
               </div>
             </section>
-
-            {/* KARTU 3 — PEMETAAN LAHAN AI */}
-            <section
-              id="pemetaan-zona"
-              className="scroll-mt-20 bg-white rounded-2xl border border-[#153226]/10 p-6 flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-2.5">
-                  <h2 className="text-base font-semibold text-[#153226]">Pemetaan Lahan AI</h2>
-                  <span className="bg-[#F4F6F3] border border-[#153226]/12 text-[#153226] text-xs font-mono tabular-nums font-medium px-2.5 py-1 rounded-full">
-                    ± {landMeasurement.lengthM} m &times; {landMeasurement.widthM} m
-                  </span>
-                </div>
-
-                {/* Info Lokasi, Mini Bentuk Petak, & Luas Terukur */}
-                <div className="flex items-center justify-between gap-2 text-xs text-[#153226]/75 mb-3">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <svg
-                      viewBox="0 0 36 26"
-                      className="w-9 h-[26px] shrink-0 rounded bg-[#F4F6F3] border border-[#153226]/10"
-                      aria-hidden="true"
-                    >
-                      <polygon
-                        points={getMiniPolygonPoints(landMeasurement.points)}
-                        fill="#A8D663"
-                        fillOpacity="0.65"
-                        stroke="#153226"
-                        strokeWidth="1.5"
-                      />
-                    </svg>
-                    <span className="truncate font-medium text-[#153226]">
-                      {landMeasurement.locationName}
-                    </span>
-                  </div>
-                  <span className="font-mono tabular-nums shrink-0 font-semibold text-[#214D38]">
-                    {area.toLocaleString('id')} m&sup2;
-                  </span>
-                </div>
-
-                {/* Peta Mini Lahan Agronomi Interaktif 2x2 */}
-                <div className="bg-[#E8EFE4] rounded-xl p-2 border border-[#153226]/10">
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {zonePlots.map((plot) => {
-                      const isSelected = selectedPlot?.id === plot.id;
-                      return (
-                        <button
-                          key={plot.id}
-                          type="button"
-                          onClick={() => setSelectedPlotId(plot.id)}
-                          style={{ backgroundColor: plot.fillColor }}
-                          className={`relative rounded-lg p-2.5 text-left text-white transition-all overflow-hidden min-h-[62px] flex flex-col justify-between ${
-                            isSelected
-                              ? 'ring-2 ring-[#153226] ring-offset-1 ring-offset-[#E8EFE4]'
-                              : 'opacity-90 hover:opacity-100'
-                          }`}
-                        >
-                          <div
-                            aria-hidden="true"
-                            className="absolute inset-0 opacity-20 bg-[repeating-linear-gradient(135deg,transparent,transparent_8px,rgba(255,255,255,0.35)_8px,rgba(255,255,255,0.35)_9px)] pointer-events-none"
-                          />
-                          <div className="relative z-10 flex items-center justify-between gap-1">
-                            <span className="text-[11px] font-bold tracking-tight">{plot.label}</span>
-                            <span className="font-mono tabular-nums text-[10px] bg-black/20 px-1.5 py-0.5 rounded">
-                              {plot.areaM2.toLocaleString('id')} m²
-                            </span>
-                          </div>
-                          <span className="relative z-10 text-[10px] font-medium text-white/95">
-                            {plot.status}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-
-              {/* Detail Petak + Cuaca + Tombol Ukur Lahan di Peta */}
-              <div className="mt-3 pt-3 border-t border-[#153226]/10">
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5 text-xs">
-                  <div className="flex items-center gap-2.5 text-[#153226]/75">
-                    <span className="inline-flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-sm bg-[#4B8B57]" />
-                      Subur
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-sm bg-[#85B865]" />
-                      Cukup
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-sm bg-[#D9A441]" />
-                      Kurang N
-                    </span>
-                  </div>
-                  <span className="font-mono tabular-nums text-[11px] text-[#214D38] font-medium">
-                    {weatherInfo.conditionLabel} &bull; {weatherInfo.monthlyRainfallMm} mm
-                  </span>
-                </div>
-                {selectedPlot && (
-                  <p className="text-xs text-[#153226]/80 leading-snug mb-3">
-                    <span className="font-semibold text-[#153226]">{selectedPlot.label}: </span>
-                    {selectedPlot.note}
-                  </p>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => setShowLandMap(true)}
-                  className="w-full py-2.5 px-4 rounded-xl bg-[#153226] hover:bg-[#214D38] text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors active:scale-[0.98]"
-                >
-                  <svg
-                    className="w-4 h-4 text-[#A8D663]"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={1.9}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" />
-                    <line x1="9" y1="3" x2="9" y2="18" />
-                    <line x1="15" y1="6" x2="15" y2="21" />
-                  </svg>
-                  <span>Ukur Lahan di Peta</span>
-                </button>
-              </div>
-            </section>
           </div>
 
-          {/* ==================== 4. BARIS 2 — GRID ASIMETRIS 2 KOLOM ==================== */}
+          {/* ==================== BARIS 3 — GRID ASIMETRIS 2 KOLOM ==================== */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            {/* KARTU 4 KIRI (8 kolom): Profil Unsur Hara & Takaran Pupuk */}
-            <section className="lg:col-span-8 bg-white rounded-2xl p-6 border border-[#153226]/10 flex flex-col justify-between">
+            {/* KARTU KIRI (8 kolom): Profil Unsur Hara & Takaran Pupuk Anti-Boros */}
+            <section className="lg:col-span-8 bg-white rounded-2xl p-6 border border-[#153226]/10 shadow-[0_8px_30px_rgba(21,50,38,0.04)] flex flex-col justify-between">
               {/* Header & Legenda */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
                 <div>
                   <h2 className="text-lg font-semibold text-[#153226]">
-                    Profil Unsur Hara &amp; Takaran Pupuk
+                    Profil Unsur Hara &amp; Takaran Pupuk Anti-Boros
                   </h2>
-                  <p className="text-[15px] text-[#153226]/65 mt-0.5">
-                    Tanah {soilType} &bull; Luas{' '}
+                  <p className="text-[15px] text-[#153226]/70 mt-0.5">
+                    {activeLand.name} &bull; {soilType} &bull;{' '}
                     <span className="font-mono tabular-nums font-semibold text-[#153226]">
-                      {area.toLocaleString('id')} m²
+                      &plusmn; {activeLand.lengthM} &times; {activeLand.widthM} m ({area.toLocaleString('id')} m²)
                     </span>
                   </p>
                 </div>
@@ -1025,10 +1139,25 @@ export default function DashboardPage() {
                 </div>
               </div>
 
+              {!isLandChecked && (
+                <div className="mb-5 rounded-xl border border-[#B58B58]/40 bg-[#B58B58]/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm text-[#704E22]">
+                  <span>
+                    Lahan <strong>{activeLand.name}</strong> belum dicek sensor. Takaran Urea, SP-36,
+                    dan KCl di bawah masih estimasi awal.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowScan(true)}
+                    className="font-semibold text-[#1B4332] hover:underline shrink-0"
+                  >
+                    Cek Lahan Ini Sekarang &rarr;
+                  </button>
+                </div>
+              )}
+
               {/* Grafik Batang Vertikal Bersih */}
               <div className="relative pt-6 pb-2">
                 <div className="grid grid-cols-5 gap-3 sm:gap-5 items-end h-52 border-b border-[#153226]/12 pb-3 relative">
-                  {/* Garis Grid Horizontal Tipis */}
                   <div
                     aria-hidden="true"
                     className="absolute inset-x-0 top-0 bottom-3 flex flex-col justify-between pointer-events-none"
@@ -1047,7 +1176,6 @@ export default function DashboardPage() {
                         tabIndex={0}
                         className="group relative h-full flex flex-col justify-end items-center focus:outline-none"
                       >
-                        {/* Tooltip Hover / Focus */}
                         <div className="opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 -translate-y-full z-20 bg-[#153226] text-white rounded-xl px-3 py-2 text-xs whitespace-nowrap border border-white/10">
                           <div className="font-semibold mb-0.5">{bar.label}</div>
                           <div className="font-mono tabular-nums">
@@ -1058,7 +1186,6 @@ export default function DashboardPage() {
                           </div>
                         </div>
 
-                        {/* Pasangan Batang Vertikal */}
                         <div className="w-full flex items-end justify-center gap-1.5 sm:gap-2 h-full px-1 relative z-10">
                           <div
                             className={`w-4 sm:w-6 rounded-t-md transition-all duration-500 ${
@@ -1104,7 +1231,6 @@ export default function DashboardPage() {
 
               {/* Bawah Grafik: 2 Kolom Ringkas Anti Over-Fertilization */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6 pt-5 border-t border-[#153226]/10">
-                {/* Kiri: Perlu Ditambah (Earth Gold) */}
                 <div className="rounded-xl border border-[#B58B58]/35 bg-[#B58B58]/10 p-4">
                   <div className="flex items-center justify-between gap-2 mb-2.5">
                     <div className="flex items-center gap-2">
@@ -1137,8 +1263,7 @@ export default function DashboardPage() {
                   )}
                 </div>
 
-                {/* Kanan: Tidak Perlu Ditambah (Forest Green) */}
-                <div className="rounded-xl border border-[#153226]/15 bg-[#F4F6F3] p-4">
+                <div className="rounded-xl border border-[#153226]/12 bg-[#F5F7F5] p-4">
                   <div className="flex items-center justify-between gap-2 mb-2.5">
                     <div className="flex items-center gap-2">
                       <span className="w-2.5 h-2.5 rounded-full bg-[#214D38]" aria-hidden="true" />
@@ -1147,7 +1272,7 @@ export default function DashboardPage() {
                       </h3>
                     </div>
                     <span className="font-mono text-xs font-medium text-[#214D38]">
-                      Anti Over-Dosis
+                      Cegah Dosis Berlebih
                     </span>
                   </div>
 
@@ -1175,13 +1300,12 @@ export default function DashboardPage() {
               </div>
             </section>
 
-            {/* KARTU 5 KANAN (4 kolom): Dark Highlight Card Rekomendasi AI */}
+            {/* KARTU KANAN (4 kolom): Rekomendasi AI (22 Komoditas) + Cetak Rapor Tanah */}
             <section
               id="rekomendasi-komoditas"
               className="scroll-mt-20 lg:col-span-4 bg-[#153226] text-white rounded-2xl p-6 flex flex-col justify-between"
             >
               <div>
-                {/* Atas */}
                 <div className="flex items-start justify-between gap-2 mb-1">
                   <h2 className="text-lg font-semibold text-white">Rekomendasi AI</h2>
                   {searchQuery.trim() && (
@@ -1198,7 +1322,6 @@ export default function DashboardPage() {
                   Random Forest &bull; Akurasi 99,55% &bull; 22 Komoditas
                 </p>
 
-                {/* Tengah: Daftar Kartu Mini Tanaman */}
                 <div className="space-y-2.5 max-h-[430px] overflow-y-auto pr-0.5">
                   {filteredRecommendations.length === 0 ? (
                     <div className="rounded-xl bg-white/10 border border-white/10 p-4 text-sm text-white/80 text-center">
@@ -1213,9 +1336,16 @@ export default function DashboardPage() {
                           className="bg-white/10 hover:bg-white/15 border border-white/10 rounded-xl p-3 flex items-center gap-3 transition-colors"
                         >
                           <div className="w-11 h-11 rounded-lg overflow-hidden bg-[#214D38] flex items-center justify-center shrink-0 relative">
-                            <span className="text-lg" aria-hidden="true">
-                              {rec.crop.emoji}
-                            </span>
+                            <svg
+                              className="w-5 h-5 text-[#A8D663]"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth={1.8}
+                              aria-hidden="true"
+                            >
+                              <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+                            </svg>
                             <img
                               src={rec.crop.imageUrl}
                               alt={rec.crop.name}
@@ -1242,7 +1372,6 @@ export default function DashboardPage() {
                         </Link>
                       ))}
 
-                      {/* Tanaman Terkunci untuk Paket Gratis */}
                       {lockedCropsToShow.map((rec) => (
                         <button
                           key={rec.crop.slug}
@@ -1251,8 +1380,17 @@ export default function DashboardPage() {
                           className="w-full text-left bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl p-3 flex items-center justify-between gap-3 transition-colors"
                         >
                           <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-10 h-10 rounded-lg bg-white/10 flex items-center justify-center text-base shrink-0">
-                              <span aria-hidden="true">{rec.crop.emoji}</span>
+                            <div className="w-10 h-10 rounded-lg bg-white/10 flex items-center justify-center shrink-0 text-[#A8D663]">
+                              <svg
+                                className="w-4 h-4"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth={1.8}
+                                aria-hidden="true"
+                              >
+                                <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+                              </svg>
                             </div>
                             <div className="min-w-0">
                               <div className="text-[15px] font-medium text-white/90 truncate">
@@ -1283,7 +1421,6 @@ export default function DashboardPage() {
                   )}
                 </div>
 
-                {/* Tombol Expand Semua 22 Komoditas untuk Paket Pro atau Banner Upgrade Gratis */}
                 {isPro ? (
                   !searchQuery.trim() && recommendations.length > 5 && (
                     <button
@@ -1300,7 +1437,7 @@ export default function DashboardPage() {
                   <div className="mt-3 rounded-xl bg-white/8 border border-white/15 p-3.5 space-y-2.5">
                     <div>
                       <div className="text-xs font-semibold text-white">
-                        Buka <span className="font-mono">22</span> Komoditas &amp; IoT ESP32
+                        Buka <span className="font-mono">22</span> Komoditas &amp; Lahan Tak Terbatas
                       </div>
                       <p className="text-[11px] text-white/75 mt-0.5 leading-snug">
                         Sewa IoT{' '}
@@ -1333,7 +1470,7 @@ export default function DashboardPage() {
                 )}
               </div>
 
-              {/* Bawah: Tombol Cetak Rapor Tanah (A4) */}
+              {/* Tombol Cetak Rapor Tanah (A4) */}
               <button
                 type="button"
                 onClick={handlePrint}
@@ -1380,14 +1517,14 @@ export default function DashboardPage() {
                   Panel Simulasi Sensor ESP32
                 </h2>
                 <p className="text-sm text-[#153226]/70 mt-0.5">
-                  Pilih kondisi lahan simulasi untuk menguji pemetaan zona dan takaran pupuk.
+                  Terapkan contoh hasil sensor ke lahan aktif ({activeLand.name}).
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowSimModal(false)}
                 aria-label="Tutup panel simulasi"
-                className="w-8 h-8 rounded-full bg-[#F4F6F3] text-[#153226] flex items-center justify-center hover:bg-[#EAECE8] transition-colors shrink-0"
+                className="w-8 h-8 rounded-full bg-[#F5F7F5] text-[#153226] flex items-center justify-center hover:bg-[#EAECE8] transition-colors shrink-0"
               >
                 <svg
                   className="w-4 h-4"
@@ -1416,7 +1553,7 @@ export default function DashboardPage() {
                     className={`w-full text-left rounded-xl p-4 border transition-colors ${
                       isActive
                         ? 'border-[#214D38] bg-[#A8D663]/15'
-                        : 'border-[#153226]/12 bg-white hover:bg-[#F4F6F3]'
+                        : 'border-[#153226]/12 bg-white hover:bg-[#F5F7F5]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 mb-1">
@@ -1452,7 +1589,7 @@ export default function DashboardPage() {
               <button
                 type="button"
                 onClick={() => setShowSimModal(false)}
-                className="px-4 py-2 rounded-full bg-[#F4F6F3] hover:bg-[#EAECE8] text-sm font-medium text-[#153226] transition-colors"
+                className="px-4 py-2 rounded-full bg-[#F5F7F5] hover:bg-[#EAECE8] text-sm font-medium text-[#153226] transition-colors"
               >
                 Tutup
               </button>
@@ -1461,14 +1598,32 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* Modal Pemindaian 3 Titik Sensor */}
+      {/* Modal Pemindaian 3 Titik Besi Sensor ESP32 */}
       {showScan && (
         <ScanModal
+          landName={activeLand.name}
           onClose={() => setShowScan(false)}
-          onComplete={() => {
+          onComplete={(scannedData) => {
+            if (scannedData) {
+              recordLandCheck(activeLand.id, scannedData);
+            }
             setShowScan(false);
             updateAnalysis();
           }}
+        />
+      )}
+
+      {/* Modal Input Data Tanah Manual */}
+      {showManualModal && (
+        <ManualSoilModal
+          landName={activeLand.name}
+          initialData={soilData}
+          onSave={(manualSoil) => {
+            recordLandCheck(activeLand.id, manualSoil);
+            setShowManualModal(false);
+            updateAnalysis();
+          }}
+          onClose={() => setShowManualModal(false)}
         />
       )}
 
@@ -1478,18 +1633,6 @@ export default function DashboardPage() {
           initialTier={upgradeModalTier}
           onClose={() => setUpgradeModalTier(null)}
           stayOnPageAfterSuccess
-        />
-      )}
-
-      {/* Modal Peta Interaktif Ukur Lahan & Cuaca Otomatis */}
-      {showLandMap && (
-        <InteractiveLandMap
-          initialMeasurement={landMeasurement}
-          onApply={(measurement, weather) => {
-            applyLandMapping(measurement, weather);
-            setShowLandMap(false);
-          }}
-          onClose={() => setShowLandMap(false)}
         />
       )}
     </>

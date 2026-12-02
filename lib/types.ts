@@ -37,6 +37,46 @@ export interface LandMeasurement {
   points: LatLngPoint[];
 }
 
+export type LandCheckStatus = 'BELUM_DICEK' | 'SUDAH_DICEK';
+
+export interface LandSensorReading {
+  N: number;
+  P: number;
+  K: number;
+  ph: number;
+  temperature: number;
+  humidity: number;
+  ec: number;
+}
+
+export interface LandWeatherData {
+  tempC: number;
+  humidity: number;
+  rainfallMm: number;
+  conditionLabel: string;
+  locationName: string;
+  windSpeedKmh?: number;
+  fertilizeAdvice?: string;
+  isHeavyRain?: boolean;
+  isFallback?: boolean;
+  updatedAt?: string;
+}
+
+export interface SavedLand {
+  id: string;
+  name: string;
+  soilType: string;
+  points: [number, number][];
+  center: [number, number];
+  lengthM: number;
+  widthM: number;
+  areaM2: number;
+  checkStatus: LandCheckStatus;
+  lastCheckedAt?: string;
+  sensorReading?: LandSensorReading;
+  weather?: LandWeatherData;
+}
+
 export interface WeatherInfo {
   temperatureC: number;
   humidityPct: number;

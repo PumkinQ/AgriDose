@@ -10,10 +10,10 @@ interface BrandLogoProps {
 }
 
 const SIZE_CLASSES: Record<BrandLogoSize, string> = {
-  sm: 'h-9 w-auto',
-  md: 'h-10 lg:h-11 w-auto',
-  lg: 'h-12 sm:h-14 w-auto',
-  print: 'h-12 w-auto',
+  sm: 'h-11 w-auto',
+  md: 'h-[52px] sm:h-14 lg:h-16 w-auto',
+  lg: 'h-16 sm:h-20 w-auto',
+  print: 'h-14 w-auto',
 };
 
 export default function BrandLogo({

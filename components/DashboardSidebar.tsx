@@ -37,7 +37,7 @@ export default function DashboardSidebar({
           <BrandLogo
             size="md"
             surface="dark"
-            className="w-full hover:bg-white transition-colors"
+            className="w-full justify-center hover:bg-white transition-colors"
           />
         </Link>
 

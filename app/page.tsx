@@ -97,8 +97,8 @@ export default function LandingPage() {
       {/* ==================== 1. FIXED TRANSPARENT -> STICKY BLUR NAVBAR ==================== */}
       <header
         className={`fixed top-0 inset-x-0 z-50 transition-all duration-300 ease-out ${isScrolled
-            ? 'bg-[#F7F6F2]/85 backdrop-blur-md border-b border-[#2A342E]/10 shadow-[0_4px_20px_rgba(23,51,38,0.06)] py-3'
-            : 'bg-transparent border-b border-transparent shadow-none py-5'
+          ? 'bg-[#F7F6F2]/85 backdrop-blur-md border-b border-[#2A342E]/10 shadow-[0_4px_20px_rgba(23,51,38,0.06)] py-3'
+          : 'bg-transparent border-b border-transparent shadow-none py-5'
           }`}
       >
         <div className="max-w-7xl mx-auto px-6 lg:px-10 flex items-center justify-between gap-4">
@@ -232,7 +232,7 @@ export default function LandingPage() {
       <main>
         {/* ==================== 2. SECTION #BERANDA (HERO MINIMALIS + HAMPARAN SAWAH) ==================== */}
         <section id="beranda" className="scroll-mt-24 bg-white">
-          <div className="bg-[linear-gradient(to_right,#2A342E08_1px,transparent_1px)] bg-[size:160px_100%] pt-28 lg:pt-36 pb-12">
+          <div className="bg-[linear-gradient(to_right,#2A342E08_1px,transparent_1px)] bg-[size:160px_100%] pt-28 lg:pt-36 pb-2">
             <div className="max-w-3xl mx-auto text-center px-6">
               {/* Eyebrow */}
               <div className="inline-flex items-center gap-2 border border-[#2A342E]/15 bg-[#F7F6F2] rounded-full px-3.5 py-1.5 text-xs font-medium text-[#2A342E]/85 mb-6">
@@ -286,7 +286,7 @@ export default function LandingPage() {
           </div>
 
           {/* Foto Landscape Hamparan Lahan Pertanian */}
-          <div className="h-[340px] sm:h-[440px] lg:h-[520px] w-full relative overflow-hidden bg-[#ECEAE1]">
+          <div className="h-[540px] sm:h-[440px] lg:h-[420px] w-full relative overflow-hidden bg-[#ECEAE1]">
             <div
               aria-hidden="true"
               className="bg-gradient-to-b from-white via-white/60 to-transparent h-32 absolute top-0 inset-x-0 z-10 pointer-events-none"

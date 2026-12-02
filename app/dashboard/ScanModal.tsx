@@ -5,8 +5,9 @@ import { useApp } from '@/lib/context/AppContext';
 import { SoilData } from '@/lib/types';
 
 interface ScanModalProps {
+  landName?: string;
   onClose: () => void;
-  onComplete: () => void;
+  onComplete: (scannedData?: SoilData) => void;
 }
 
 const TOTAL_DURATION = 6000; // 6 detik
@@ -16,7 +17,7 @@ const STEPS = [
   { label: 'Membaca Nitrogen, Fosfor & Kalium (NPK)...' },
 ];
 
-export default function ScanModal({ onClose, onComplete }: ScanModalProps) {
+export default function ScanModal({ landName, onClose, onComplete }: ScanModalProps) {
   const { soilData, setSoilData } = useApp();
   const [progress, setProgress] = useState(0);
   const [sample, setSample] = useState(1);
@@ -51,7 +52,7 @@ export default function ScanModal({ onClose, onComplete }: ScanModalProps) {
           potassium: Math.max(0, Math.min(50, soilData.potassium + variation())),
           timestamp: new Date().toISOString(),
         };
-        setSoilData({
+        const finalData: SoilData = {
           ...newData,
           moisture: Math.round(newData.moisture * 10) / 10,
           temperature: Math.round(newData.temperature * 10) / 10,
@@ -60,9 +61,10 @@ export default function ScanModal({ onClose, onComplete }: ScanModalProps) {
           nitrogen: Math.round(newData.nitrogen),
           phosphorus: Math.round(newData.phosphorus),
           potassium: Math.round(newData.potassium),
-        });
+        };
+        setSoilData(finalData);
         setIsDone(true);
-        setTimeout(() => onComplete(), 800);
+        setTimeout(() => onComplete(finalData), 800);
       }
     }, 50);
 
@@ -107,15 +109,17 @@ export default function ScanModal({ onClose, onComplete }: ScanModalProps) {
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#A8D663] opacity-80" />
             <span className="relative inline-flex rounded-full h-2 w-2 bg-[#214D38]" />
           </span>
-          <span className="text-xs font-medium">Alat Sensor ESP32 Terhubung</span>
+          <span className="text-xs font-medium">
+            {landName ? `Besi Sensor ESP32 • ${landName}` : 'Besi Sensor ESP32 Terhubung'}
+          </span>
         </div>
 
         <h2 id="scan-modal-title" className="text-[22px] font-semibold text-[#153226] tracking-tight mb-1">
-          {isDone ? 'Pengecekan Selesai' : 'Sedang Membaca Tanah...'}
+          {isDone ? 'Pengecekan Lahan Selesai' : 'Sedang Membaca Tanah...'}
         </h2>
         <p className="text-[14px] text-[#153226]/70 max-w-[300px] mx-auto">
           {isDone
-            ? 'Data tanah aktif dan rekomendasi berhasil diperbarui.'
+            ? `Data tanah ${landName ? `"${landName}" ` : ''}dan rekomendasi AI berhasil diperbarui.`
             : 'Mohon jaga posisi besi sensor tetap stabil selama proses pembacaan.'}
         </p>
 

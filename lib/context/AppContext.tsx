@@ -1,10 +1,39 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { SoilData, SensorPreset, Field, UserPlan, LandMeasurement, WeatherInfo } from '@/lib/types';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useRef,
+  useMemo,
+  ReactNode,
+} from 'react';
+import {
+  SoilData,
+  SensorPreset,
+  Field,
+  UserPlan,
+  LandMeasurement,
+  WeatherInfo,
+  SavedLand,
+  LandWeatherData,
+} from '@/lib/types';
 import { ProTierId } from '@/lib/pricing-data';
 import { SENSOR_PRESETS } from '@/lib/sensor-presets';
-import { getFallbackWeather } from '@/lib/weather-service';
+import {
+  createDefaultSavedLands,
+  FREE_MAX_LANDS,
+  landWeatherToWeatherInfo,
+  loadSavedLands,
+  loadSelectedLandId,
+  readingToSoilData,
+  savedLandToMeasurement,
+  saveSavedLands,
+  saveSelectedLandId,
+  soilDataToReading,
+  weatherInfoToLandWeather,
+} from '@/lib/lands-storage';
 
 export type AccountCategory = 'petani' | 'mitra';
 
@@ -29,7 +58,17 @@ interface AppContextType {
   deviceCode: string;
   setDeviceCode: (code: string) => void;
   updateProfile: (profile: UserProfileUpdate) => void;
-  // Active Land Settings (Current Session)
+  // Saved lands (multi-land management)
+  savedLands: SavedLand[];
+  selectedLandId: string;
+  activeLand: SavedLand;
+  canAddMoreLands: boolean;
+  selectLand: (id: string) => void;
+  addSavedLand: (land: SavedLand) => { ok: boolean; reason?: string };
+  deleteSavedLand: (id: string) => void;
+  recordLandCheck: (landId: string, soil: SoilData, weather?: LandWeatherData) => void;
+  updateLandWeather: (landId: string, weather: LandWeatherData) => void;
+  // Active Land Settings (derived & synced with activeLand)
   soilType: string;
   setSoilType: (type: string) => void;
   fieldArea: number;
@@ -52,35 +91,7 @@ interface AppContextType {
   activePreset: string | null;
 }
 
-const defaultSoilData: SoilData = {
-  moisture: 64,
-  temperature: 26.5,
-  ph: 6.5,
-  ec: 1.2,
-  nitrogen: 18,
-  phosphorus: 35,
-  potassium: 48,
-  timestamp: new Date().toISOString(),
-};
-
-const defaultLandMeasurement: LandMeasurement = {
-  mode: 'box',
-  lengthM: 40,
-  widthM: 25,
-  areaM2: 1000,
-  areaHa: 0.1,
-  centerLat: -7.4244,
-  centerLng: 109.2302,
-  locationName: 'Purwokerto, Banyumas (Jawa Tengah)',
-  points: [
-    { lat: -7.42429, lng: 109.23002 },
-    { lat: -7.42429, lng: 109.23038 },
-    { lat: -7.42451, lng: 109.23038 },
-    { lat: -7.42451, lng: 109.23002 },
-  ],
-};
-
-const defaultWeatherInfo: WeatherInfo = getFallbackWeather();
+const INITIAL_DEFAULT_LANDS = createDefaultSavedLands();
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
@@ -94,12 +105,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [userRegion, setUserRegion] = useState('Kab. Banyumas, Jawa Tengah');
   const [userCategory, setUserCategory] = useState<AccountCategory>('petani');
   const [deviceCode, setDeviceCode] = useState('ESP-AGRI-001');
-  const [soilType, setSoilType] = useState('Lempung');
-  const [fieldArea, setFieldAreaState] = useState(1000);
-  const [landMeasurement, setLandMeasurement] = useState<LandMeasurement>(defaultLandMeasurement);
-  const [weatherInfo, setWeatherInfo] = useState<WeatherInfo>(defaultWeatherInfo);
-  const [soilData, setSoilData] = useState<SoilData>(defaultSoilData);
   const [activePreset, setActivePreset] = useState<string | null>(null);
+
+  const [savedLands, setSavedLands] = useState<SavedLand[]>(INITIAL_DEFAULT_LANDS);
+  const [selectedLandId, setSelectedLandId] = useState<string>(INITIAL_DEFAULT_LANDS[0].id);
+  const hasHydratedRef = useRef(false);
 
   // Load from localStorage on mount
   useEffect(() => {
@@ -121,23 +131,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
             setUserCategory(state.userCategory);
           }
           if (state.deviceCode) setDeviceCode(state.deviceCode);
-          if (state.soilData) setSoilData(state.soilData);
-          if (state.soilType) setSoilType(state.soilType);
-          if (state.fieldArea) setFieldAreaState(Number(state.fieldArea) || 1000);
-          if (state.landMeasurement) setLandMeasurement(state.landMeasurement);
-          if (state.weatherInfo) setWeatherInfo(state.weatherInfo);
           if (state.activePreset) setActivePreset(state.activePreset);
         } catch {
           // ignore parse error
         }
       }
+
+      const loadedLands = loadSavedLands();
+      const loadedSelected = loadSelectedLandId(loadedLands);
+      setSavedLands(loadedLands);
+      setSelectedLandId(loadedSelected);
+      hasHydratedRef.current = true;
     }
   }, []);
 
-  // Persist state
+  // Persist user/session state
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('agridose-state', JSON.stringify({
+    if (!hasHydratedRef.current || typeof window === 'undefined') return;
+    localStorage.setItem(
+      'agridose-state',
+      JSON.stringify({
         isLoggedIn,
         userPlan,
         proTier,
@@ -147,14 +160,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         userRegion,
         userCategory,
         deviceCode,
-        soilData,
-        soilType,
-        fieldArea,
-        landMeasurement,
-        weatherInfo,
         activePreset,
-      }));
-    }
+      })
+    );
   }, [
     isLoggedIn,
     userPlan,
@@ -165,42 +173,165 @@ export function AppProvider({ children }: { children: ReactNode }) {
     userRegion,
     userCategory,
     deviceCode,
-    soilData,
-    soilType,
-    fieldArea,
-    landMeasurement,
-    weatherInfo,
     activePreset,
   ]);
 
-  const setFieldArea = (area: number) => {
-    const safeArea = Math.max(0, Math.round(area));
-    setFieldAreaState(safeArea);
-    if (safeArea > 0) {
-      const side = Math.round(Math.sqrt(safeArea));
-      const other = Math.max(1, Math.round(safeArea / Math.max(1, side)));
-      setLandMeasurement((prev) => ({
-        ...prev,
-        mode: 'manual',
-        lengthM: Math.max(side, other),
-        widthM: Math.min(side, other),
-        areaM2: safeArea,
-        areaHa: Math.round((safeArea / 10000) * 100) / 100,
-      }));
+  // Persist saved lands & selected land ID
+  useEffect(() => {
+    if (!hasHydratedRef.current) return;
+    saveSavedLands(savedLands);
+  }, [savedLands]);
+
+  useEffect(() => {
+    if (!hasHydratedRef.current) return;
+    saveSelectedLandId(selectedLandId);
+  }, [selectedLandId]);
+
+  const activeLand = useMemo(
+    () => savedLands.find((l) => l.id === selectedLandId) ?? savedLands[0] ?? INITIAL_DEFAULT_LANDS[0],
+    [savedLands, selectedLandId]
+  );
+
+  const canAddMoreLands = userPlan === 'pro' || savedLands.length < FREE_MAX_LANDS;
+
+  const soilType = activeLand.soilType;
+  const fieldArea = activeLand.areaM2;
+
+  const landMeasurement = useMemo(() => savedLandToMeasurement(activeLand), [activeLand]);
+
+  const weatherInfo = useMemo(
+    () => landWeatherToWeatherInfo(activeLand.weather),
+    [activeLand.weather]
+  );
+
+  const soilData = useMemo(
+    () => readingToSoilData(activeLand.sensorReading, activeLand.lastCheckedAt),
+    [activeLand.sensorReading, activeLand.lastCheckedAt]
+  );
+
+  const currentField: Field = useMemo(
+    () => ({
+      id: activeLand.id,
+      name: activeLand.name,
+      area: activeLand.areaM2,
+      soilType: activeLand.soilType,
+    }),
+    [activeLand.id, activeLand.name, activeLand.areaM2, activeLand.soilType]
+  );
+
+  const selectLand = (id: string) => {
+    if (savedLands.some((l) => l.id === id)) {
+      setSelectedLandId(id);
     }
   };
 
-  const applyLandMapping = (measurement: LandMeasurement, weather: WeatherInfo) => {
-    setLandMeasurement(measurement);
-    setFieldAreaState(measurement.areaM2);
-    setWeatherInfo(weather);
+  const addSavedLand = (land: SavedLand): { ok: boolean; reason?: string } => {
+    if (userPlan === 'free' && savedLands.length >= FREE_MAX_LANDS) {
+      return {
+        ok: false,
+        reason:
+          'Akun Gratis maksimal menyimpan 2 lahan. Hapus salah satu petak atau buka lahan tanpa batas di Paket Mitra Pro.',
+      };
+    }
+    setSavedLands((prev) => [...prev, land]);
+    setSelectedLandId(land.id);
+    return { ok: true };
   };
 
-  const currentField: Field = {
-    id: 'active',
-    name: 'Lahan Aktif',
-    area: fieldArea,
-    soilType: soilType,
+  const deleteSavedLand = (id: string) => {
+    setSavedLands((prev) => {
+      if (prev.length <= 1) return prev;
+      const next = prev.filter((l) => l.id !== id);
+      if (selectedLandId === id && next[0]) {
+        setSelectedLandId(next[0].id);
+      }
+      return next;
+    });
+  };
+
+  const recordLandCheck = (
+    landId: string,
+    soil: SoilData,
+    weather?: LandWeatherData
+  ) => {
+    const checkedIso = soil.timestamp || new Date().toISOString();
+    setSavedLands((prev) =>
+      prev.map((l) =>
+        l.id === landId
+          ? {
+              ...l,
+              checkStatus: 'SUDAH_DICEK',
+              lastCheckedAt: checkedIso,
+              sensorReading: soilDataToReading(soil),
+              weather: weather ?? l.weather,
+            }
+          : l
+      )
+    );
+    setActivePreset(null);
+  };
+
+  const updateLandWeather = (landId: string, weather: LandWeatherData) => {
+    setSavedLands((prev) =>
+      prev.map((l) => (l.id === landId ? { ...l, weather } : l))
+    );
+  };
+
+  const setSoilType = (type: string) => {
+    setSavedLands((prev) =>
+      prev.map((l) => (l.id === activeLand.id ? { ...l, soilType: type } : l))
+    );
+  };
+
+  const setFieldArea = (area: number) => {
+    const safeArea = Math.max(0, Math.round(area));
+    if (safeArea <= 0) return;
+    const side = Math.round(Math.sqrt(safeArea));
+    const other = Math.max(1, Math.round(safeArea / Math.max(1, side)));
+    setSavedLands((prev) =>
+      prev.map((l) =>
+        l.id === activeLand.id
+          ? {
+              ...l,
+              lengthM: Math.max(side, other),
+              widthM: Math.min(side, other),
+              areaM2: safeArea,
+            }
+          : l
+      )
+    );
+  };
+
+  const setWeatherInfo = (weather: WeatherInfo) => {
+    const landWeather = weatherInfoToLandWeather(
+      weather,
+      activeLand.weather?.locationName || activeLand.name
+    );
+    updateLandWeather(activeLand.id, landWeather);
+  };
+
+  const applyLandMapping = (measurement: LandMeasurement, weather: WeatherInfo) => {
+    const pointsTuple: [number, number][] = measurement.points.map((p) => [p.lat, p.lng]);
+    const landWeather = weatherInfoToLandWeather(weather, measurement.locationName);
+    setSavedLands((prev) =>
+      prev.map((l) =>
+        l.id === activeLand.id
+          ? {
+              ...l,
+              points: pointsTuple.length >= 3 ? pointsTuple : l.points,
+              center: [measurement.centerLat, measurement.centerLng],
+              lengthM: measurement.lengthM,
+              widthM: measurement.widthM,
+              areaM2: measurement.areaM2,
+              weather: landWeather,
+            }
+          : l
+      )
+    );
+  };
+
+  const setSoilData = (data: SoilData) => {
+    recordLandCheck(activeLand.id, data);
   };
 
   const login = (name: string) => {
@@ -235,7 +366,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   const applyPreset = (preset: SensorPreset) => {
-    setSoilData({
+    const presetSoil: SoilData = {
       moisture: preset.moisture,
       temperature: preset.temperature,
       ph: preset.ph,
@@ -244,42 +375,54 @@ export function AppProvider({ children }: { children: ReactNode }) {
       phosphorus: preset.phosphorus,
       potassium: preset.potassium,
       timestamp: new Date().toISOString(),
-    });
+    };
+    recordLandCheck(activeLand.id, presetSoil);
     setActivePreset(preset.id);
   };
 
   return (
-    <AppContext.Provider value={{
-      isLoggedIn,
-      userPlan,
-      proTier,
-      userName,
-      userContact,
-      userOrg,
-      userRegion,
-      userCategory,
-      deviceCode,
-      setDeviceCode,
-      updateProfile,
-      soilType,
-      setSoilType,
-      fieldArea,
-      setFieldArea,
-      currentField,
-      landMeasurement,
-      weatherInfo,
-      applyLandMapping,
-      setWeatherInfo,
-      soilData,
-      setSoilData,
-      login,
-      logout,
-      upgradeToProSimulation,
-      activateProTier,
-      downgradeToFreeSimulation,
-      applyPreset,
-      activePreset,
-    }}>
+    <AppContext.Provider
+      value={{
+        isLoggedIn,
+        userPlan,
+        proTier,
+        userName,
+        userContact,
+        userOrg,
+        userRegion,
+        userCategory,
+        deviceCode,
+        setDeviceCode,
+        updateProfile,
+        savedLands,
+        selectedLandId,
+        activeLand,
+        canAddMoreLands,
+        selectLand,
+        addSavedLand,
+        deleteSavedLand,
+        recordLandCheck,
+        updateLandWeather,
+        soilType,
+        setSoilType,
+        fieldArea,
+        setFieldArea,
+        currentField,
+        landMeasurement,
+        weatherInfo,
+        applyLandMapping,
+        setWeatherInfo,
+        soilData,
+        setSoilData,
+        login,
+        logout,
+        upgradeToProSimulation,
+        activateProTier,
+        downgradeToFreeSimulation,
+        applyPreset,
+        activePreset,
+      }}
+    >
       {children}
     </AppContext.Provider>
   );
