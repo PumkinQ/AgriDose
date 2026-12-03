@@ -97,11 +97,11 @@ export default function LandingPage() {
       {/* ==================== 1. FIXED TRANSPARENT -> STICKY BLUR NAVBAR ==================== */}
       <header
         className={`fixed top-0 inset-x-0 z-50 transition-all duration-300 ease-out ${isScrolled
-          ? 'bg-[#F7F6F2]/85 backdrop-blur-md border-b border-[#2A342E]/10 shadow-[0_4px_20px_rgba(23,51,38,0.06)] py-3'
-          : 'bg-transparent border-b border-transparent shadow-none py-5'
+          ? 'bg-[#F7F6F2]/85 backdrop-blur-md border-b border-[#2A342E]/10 shadow-[0_4px_20px_rgba(23,51,38,0.06)]'
+          : 'bg-transparent border-b border-transparent shadow-none'
           }`}
       >
-        <div className="max-w-7xl mx-auto px-6 lg:px-10 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-6 lg:px-10 flex items-center justify-between gap-4 min-h-[64px] lg:min-h-[72px]">
           {/* Kiri: Logo Agridose AI */}
           <a
             href="#beranda"

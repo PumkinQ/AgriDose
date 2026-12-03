@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import BottomNav from '@/components/BottomNav';
 import BrandLogo from '@/components/BrandLogo';
 import DashboardSidebar from '@/components/DashboardSidebar';
@@ -25,6 +26,18 @@ const InteractiveLandMap = dynamic(
     loading: () => (
       <div className="w-full h-[380px] sm:h-[430px] lg:h-[460px] bg-[#E8EFE4] animate-pulse flex items-center justify-center text-sm font-medium text-[#153226]/70">
         Memuat peta satelit GPS interaktif...
+      </div>
+    ),
+  }
+);
+
+const Map3DView = dynamic(
+  () => import('@/components/Map3DView'),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="w-full h-[380px] sm:h-[430px] lg:h-[460px] bg-[#ECEFED] animate-pulse flex items-center justify-center text-sm font-medium text-[#153226]/70">
+        Memuat peta GPS 3D interaktif...
       </div>
     ),
   }
@@ -165,7 +178,9 @@ export default function DashboardPage() {
     logout,
   } = useApp();
 
-  const [mounted, setMounted] = useState(false);
+  const router = useRouter();
+  const [mapViewMode, setMapViewMode] = useState<'2d' | '3d'>('3d');
+  const [isFullscreenMap, setIsFullscreenMap] = useState(false);
   const [isAddingMode, setIsAddingMode] = useState(false);
   const [limitNotice, setLimitNotice] = useState(false);
   const [refreshingWeather, setRefreshingWeather] = useState(false);
@@ -184,8 +199,13 @@ export default function DashboardPage() {
   const isLandChecked = activeLand.checkStatus === 'SUDAH_DICEK';
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
+    if (!isFullscreenMap) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsFullscreenMap(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isFullscreenMap]);
 
   const updateAnalysis = useCallback(async () => {
     const recs = await getTopCropRecommendations(
@@ -215,6 +235,7 @@ export default function DashboardPage() {
       return;
     }
     setLimitNotice(false);
+    setMapViewMode('2d');
     setIsAddingMode(true);
   };
 
@@ -297,15 +318,26 @@ export default function DashboardPage() {
     return searchQuery.trim() ? locked.slice(0, 4) : locked.slice(0, 3);
   }, [filteredRecommendations, isPro, searchQuery, topFreeSlugs]);
 
-  const formattedDateTime = mounted && isLandChecked && activeLand.lastCheckedAt
-    ? `${new Date(activeLand.lastCheckedAt).toLocaleDateString('id-ID', {
-        day: 'numeric',
-        month: 'short',
-      })}, ${new Date(activeLand.lastCheckedAt).toLocaleTimeString('id-ID', {
-        hour: '2-digit',
-        minute: '2-digit',
-      })} WIB`
-    : 'Belum Dicek';
+  const [formattedDateTime, setFormattedDateTime] = useState<string>('Belum Dicek');
+
+  useEffect(() => {
+    if (isLandChecked && activeLand.lastCheckedAt) {
+      const parsed = new Date(activeLand.lastCheckedAt);
+      if (!Number.isNaN(parsed.getTime())) {
+        const dateStr = parsed.toLocaleDateString('id-ID', {
+          day: 'numeric',
+          month: 'short',
+        });
+        const timeStr = parsed.toLocaleTimeString('id-ID', {
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+        setFormattedDateTime(`${dateStr}, ${timeStr} WIB`);
+        return;
+      }
+    }
+    setFormattedDateTime(isLandChecked ? 'Sesi Aktif' : 'Belum Dicek');
+  }, [isLandChecked, activeLand.lastCheckedAt]);
 
   const activePresetObj = SENSOR_PRESETS.find((p) => p.id === activePreset) ?? null;
 
@@ -507,7 +539,61 @@ export default function DashboardPage() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {/* Segmented Toggle Visualisasi 3D / 2D Satelit */}
+                <div className="inline-flex items-center bg-[#F5F7F5] border border-[#153226]/10 rounded-xl p-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsAddingMode(false);
+                      setMapViewMode('3d');
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors ${
+                      mapViewMode === '3d'
+                        ? 'bg-white text-[#153226] font-semibold shadow-sm'
+                        : 'text-[#153226]/70 hover:text-[#153226]'
+                    }`}
+                  >
+                    Visualisasi 3D
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMapViewMode('2d')}
+                    className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors ${
+                      mapViewMode === '2d'
+                        ? 'bg-white text-[#153226] font-semibold shadow-sm'
+                        : 'text-[#153226]/70 hover:text-[#153226]'
+                    }`}
+                  >
+                    2D Satelit
+                  </button>
+                </div>
+
+                {/* Tombol Perbesar / Layar Penuh */}
+                <button
+                  type="button"
+                  onClick={() => setIsFullscreenMap(true)}
+                  title="Perbesar tampilan peta"
+                  aria-label="Perbesar tampilan peta ke layar penuh"
+                  className="w-10 h-10 rounded-xl border border-[#153226]/15 bg-white hover:bg-[#F5F7F5] text-[#153226] flex items-center justify-center transition-colors"
+                >
+                  <svg
+                    className="w-4 h-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.9}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <polyline points="15 3 21 3 21 9" />
+                    <polyline points="9 21 3 21 3 15" />
+                    <line x1="21" y1="3" x2="14" y2="10" />
+                    <line x1="3" y1="21" x2="10" y2="14" />
+                  </svg>
+                </button>
+
                 <button
                   type="button"
                   onClick={handleToggleAddLand}
@@ -520,9 +606,7 @@ export default function DashboardPage() {
                   {isAddingMode ? (
                     <span>Batal Tambah Lahan</span>
                   ) : (
-                    <>
-                      <span>+ Tambah Lahan</span>
-                    </>
+                    <span>+ Tambah Lahan</span>
                   )}
                 </button>
               </div>
@@ -545,28 +629,54 @@ export default function DashboardPage() {
               </div>
             )}
 
-            {/* Isi Grid 2 Kolom: Peta Satelit Kiri (8) + Daftar & Aksi Lahan Kanan (4) */}
+            {/* Isi Grid 2 Kolom: Peta Satelit / 3D Kiri (8) + Daftar & Aksi Lahan Kanan (4) */}
             <div className="grid grid-cols-1 lg:grid-cols-12">
-              {/* Kiri: Komponen Peta Interaktif Besar */}
+              {/* Kiri: Komponen Peta Interaktif 2D atau Visualisasi 3D */}
               <div className="lg:col-span-8 min-w-0">
-                <InteractiveLandMap
-                  savedLands={savedLands}
-                  selectedLandId={selectedLandId}
-                  isAddingMode={isAddingMode}
-                  onSelectLand={(id) => {
-                    selectLand(id);
-                    setLimitNotice(false);
-                  }}
-                  onSaveNewLand={(land) => {
-                    const res = addSavedLand(land);
-                    if (res.ok) {
-                      setIsAddingMode(false);
+                {mapViewMode === '2d' ? (
+                  !isFullscreenMap ? (
+                    <InteractiveLandMap
+                      savedLands={savedLands}
+                      selectedLandId={selectedLandId}
+                      isAddingMode={isAddingMode}
+                      onSelectLand={(id) => {
+                        selectLand(id);
+                        setLimitNotice(false);
+                      }}
+                      onSaveNewLand={(land) => {
+                        const res = addSavedLand(land);
+                        if (res.ok) {
+                          setIsAddingMode(false);
+                          setLimitNotice(false);
+                        }
+                        return res;
+                      }}
+                      onCancelAddMode={() => setIsAddingMode(false)}
+                    />
+                  ) : (
+                    <div className="w-full h-[380px] sm:h-[430px] lg:h-[460px] bg-[#E8EFE4] flex items-center justify-center text-sm font-medium text-[#153226]/70">
+                      Peta 2D Satelit sedang dibuka dalam mode layar penuh...
+                    </div>
+                  )
+                ) : !isFullscreenMap ? (
+                  <Map3DView
+                    lands={savedLands}
+                    selectedLandId={selectedLandId}
+                    onSelectLand={(id) => {
+                      selectLand(id);
                       setLimitNotice(false);
-                    }
-                    return res;
-                  }}
-                  onCancelAddMode={() => setIsAddingMode(false)}
-                />
+                    }}
+                    isPro={isPro}
+                    onUpgradeClick={() => router.push('/pricing')}
+                    activeWeather={weatherInfo}
+                    activeSoilData={soilData}
+                    onScanLand={() => setShowScan(true)}
+                  />
+                ) : (
+                  <div className="w-full h-[380px] sm:h-[430px] lg:h-[460px] bg-[#ECEFED] flex items-center justify-center text-sm font-medium text-[#153226]/70">
+                    Peta GPS 3D sedang dibuka dalam mode layar penuh...
+                  </div>
+                )}
               </div>
 
               {/* Kanan: Daftar Lahan Tersimpan & Panel Aksi Lahan Aktif */}
@@ -745,6 +855,7 @@ export default function DashboardPage() {
                   <p className="text-xs text-[#153226]/65 truncate">{activeLand.name}</p>
                 </div>
                 <span
+                  suppressHydrationWarning
                   className={`font-mono tabular-nums text-xs px-2.5 py-1 rounded-full ${
                     isLandChecked
                       ? 'bg-[#F5F7F5] text-[#153226]/75'
@@ -1444,7 +1555,7 @@ export default function DashboardPage() {
                         <span className="font-mono tabular-nums font-semibold text-[#A8D663]">
                           Rp 1.500.000
                         </span>{' '}
-                        / 2 musim atau Beli Putus{' '}
+                        / 1 Tahun atau Beli Putus{' '}
                         <span className="font-mono tabular-nums font-semibold text-[#A8D663]">
                           Rp 2.200.000
                         </span>
@@ -1634,6 +1745,143 @@ export default function DashboardPage() {
           onClose={() => setUpgradeModalTier(null)}
           stayOnPageAfterSuccess
         />
+      )}
+
+      {/* Modal Layar Penuh Peta 2D / Visualisasi 3D */}
+      {isFullscreenMap && (
+        <div
+          className="fixed inset-0 z-50 bg-[#153226]/55 backdrop-blur-sm print:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="fullscreen-map-title"
+        >
+          <div className="fixed inset-4 z-50 bg-white rounded-2xl border border-[#153226]/15 shadow-2xl flex flex-col overflow-hidden">
+            {/* Header Modal Layar Penuh */}
+            <div className="shrink-0 px-5 py-3.5 border-b border-[#153226]/10 flex flex-wrap items-center justify-between gap-3 bg-white">
+              <div className="min-w-0">
+                <h2
+                  id="fullscreen-map-title"
+                  className="text-base sm:text-lg font-semibold text-[#153226] truncate"
+                >
+                  {mapViewMode === '2d'
+                    ? `Peta Satelit GPS — ${activeLand.name}`
+                    : `Visualisasi 3D Lahan — ${activeLand.name}`}
+                </h2>
+                <p className="text-xs text-[#153226]/65 font-mono tabular-nums truncate">
+                  &plusmn; {activeLand.lengthM} &times; {activeLand.widthM} m ({activeLand.areaM2.toLocaleString('id')} m&sup2;) &bull;{' '}
+                  ({activeLand.center[0].toFixed(5)}, {activeLand.center[1].toFixed(5)})
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="inline-flex items-center bg-[#F5F7F5] border border-[#153226]/10 rounded-xl p-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsAddingMode(false);
+                      setMapViewMode('3d');
+                    }}
+                    className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
+                      mapViewMode === '3d'
+                        ? 'bg-white text-[#153226] font-semibold shadow-sm'
+                        : 'text-[#153226]/70 hover:text-[#153226]'
+                    }`}
+                  >
+                    Visualisasi 3D
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMapViewMode('2d')}
+                    className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
+                      mapViewMode === '2d'
+                        ? 'bg-white text-[#153226] font-semibold shadow-sm'
+                        : 'text-[#153226]/70 hover:text-[#153226]'
+                    }`}
+                  >
+                    2D Satelit
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleToggleAddLand}
+                  className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
+                    isAddingMode
+                      ? 'border border-[#153226]/20 bg-[#F5F7F5] text-[#173326]'
+                      : 'bg-[#1B4332] hover:bg-[#153226] text-white'
+                  }`}
+                >
+                  {isAddingMode ? 'Batal Tambah' : '+ Tambah Lahan'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsFullscreenMap(false)}
+                  aria-label="Tutup mode layar penuh"
+                  className="w-9 h-9 rounded-xl bg-[#F5F7F5] hover:bg-[#EAECE8] text-[#153226] flex items-center justify-center transition-colors"
+                >
+                  <svg
+                    className="w-4 h-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  >
+                    <path d="M18 6L6 18" />
+                    <path d="M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            {/* Area Kanvas Layar Penuh */}
+            <div className="flex-1 min-h-0 overflow-y-auto flex flex-col">
+              {mapViewMode === '2d' ? (
+                <InteractiveLandMap
+                  savedLands={savedLands}
+                  selectedLandId={selectedLandId}
+                  isAddingMode={isAddingMode}
+                  mapHeightClass="h-[calc(100vh-225px)] min-h-[340px]"
+                  onSelectLand={(id) => {
+                    selectLand(id);
+                    setLimitNotice(false);
+                  }}
+                  onSaveNewLand={(land) => {
+                    const res = addSavedLand(land);
+                    if (res.ok) {
+                      setIsAddingMode(false);
+                      setLimitNotice(false);
+                    }
+                    return res;
+                  }}
+                  onCancelAddMode={() => setIsAddingMode(false)}
+                />
+              ) : (
+                <Map3DView
+                  lands={savedLands}
+                  selectedLandId={selectedLandId}
+                  onSelectLand={(id) => {
+                    selectLand(id);
+                    setLimitNotice(false);
+                  }}
+                  isPro={isPro}
+                  onUpgradeClick={() => {
+                    setIsFullscreenMap(false);
+                    router.push('/pricing');
+                  }}
+                  activeWeather={weatherInfo}
+                  activeSoilData={soilData}
+                  onScanLand={() => {
+                    setIsFullscreenMap(false);
+                    setShowScan(true);
+                  }}
+                  fullHeight
+                />
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </>
   );

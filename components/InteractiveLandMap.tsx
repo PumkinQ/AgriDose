@@ -23,6 +23,7 @@ interface InteractiveLandMapProps {
   onSelectLand: (id: string) => void;
   onSaveNewLand: (land: SavedLand) => { ok: boolean; reason?: string };
   onCancelAddMode: () => void;
+  mapHeightClass?: string;
 }
 
 type DrawMode = 'box' | 'polygon';
@@ -127,6 +128,42 @@ function computeMetrics(
   };
 }
 
+function createBaseTileLayer(
+  layer: BaseLayerType,
+  useStreetFallback: boolean
+): L.TileLayer {
+  if (layer === 'satellite') {
+    return L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      {
+        attribution: 'Citra Satelit Esri World Imagery',
+        maxNativeZoom: 18,
+        maxZoom: 22,
+      }
+    );
+  }
+
+  if (useStreetFallback) {
+    return L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+      {
+        attribution: 'Tiles &copy; Esri &mdash; World Topo Map',
+        maxNativeZoom: 18,
+        maxZoom: 22,
+      }
+    );
+  }
+
+  return L.tileLayer(
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+    {
+      attribution: 'Tiles &copy; Esri &mdash; World Street Map',
+      maxNativeZoom: 18,
+      maxZoom: 22,
+    }
+  );
+}
+
 function createPinIcon(index: number): L.DivIcon {
   return L.divIcon({
     className: 'agridose-map-pin',
@@ -143,6 +180,7 @@ export default function InteractiveLandMap({
   onSelectLand,
   onSaveNewLand,
   onCancelAddMode,
+  mapHeightClass = 'h-[380px] sm:h-[430px] lg:h-[460px]',
 }: InteractiveLandMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -152,6 +190,7 @@ export default function InteractiveLandMap({
 
   const [drawMode, setDrawMode] = useState<DrawMode>('box');
   const [baseLayer, setBaseLayer] = useState<BaseLayerType>('satellite');
+  const [useStreetFallback, setUseStreetFallback] = useState(false);
   const [draftPoints, setDraftPoints] = useState<LatLngPoint[]>([]);
   const [landNameInput, setLandNameInput] = useState('');
   const [soilTypeInput, setSoilTypeInput] = useState<string>(SOIL_TYPE_OPTIONS[0]);
@@ -173,6 +212,7 @@ export default function InteractiveLandMap({
   onSelectLandRef.current = onSelectLand;
 
   const lastFlewLandIdRef = useRef<string | null>(null);
+  const hasTriggeredStreetFallbackRef = useRef(false);
 
   const metrics = useMemo(() => computeMetrics(drawMode, draftPoints), [drawMode, draftPoints]);
 
@@ -198,6 +238,8 @@ export default function InteractiveLandMap({
     const container = mapContainerRef.current;
     if (!container || mapRef.current) return;
 
+    let isCancelled = false;
+
     const initialLand =
       savedLands.find((l) => l.id === selectedLandId) ?? savedLands[0];
     const startLat = initialLand?.center[0] ?? -7.4244;
@@ -206,23 +248,22 @@ export default function InteractiveLandMap({
     const map = L.map(container, {
       center: [startLat, startLng],
       zoom: 17,
+      maxZoom: 22,
       zoomControl: true,
     });
 
-    const satelliteLayer = L.tileLayer(
-      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-      {
-        attribution: 'Citra Satelit Esri World Imagery',
-        maxZoom: 19,
-      }
-    );
-    satelliteLayer.addTo(map);
+    // Tangkap event error / locationerror Leaflet secara diam-diam tanpa melempar Event ke console
+    const handleQuietMapEvent = () => {
+      // Tidak memanggil console.error pada objek Event
+    };
+    map.on('error', handleQuietMapEvent);
+    map.on('locationerror', handleQuietMapEvent);
 
     const savedGroup = L.layerGroup().addTo(map);
     const draftGroup = L.layerGroup().addTo(map);
 
     map.on('click', (e: L.LeafletMouseEvent) => {
-      if (!isAddingModeRef.current) return;
+      if (isCancelled || !isAddingModeRef.current) return;
       const clicked = { lat: e.latlng.lat, lng: e.latlng.lng };
       setDraftPoints((prev) => {
         if (drawModeRef.current === 'box') {
@@ -234,31 +275,41 @@ export default function InteractiveLandMap({
     });
 
     mapRef.current = map;
-    tileLayerRef.current = satelliteLayer;
     savedLandsLayerRef.current = savedGroup;
     draftLayerRef.current = draftGroup;
 
     // Arahkan tampilan awal ke batas seluruh petak atau lahan aktif
     const allPts = savedLands.flatMap((l) => l.points);
     const resizeTimer = setTimeout(() => {
-      map.invalidateSize();
+      if (isCancelled) return;
+      map.invalidateSize({ animate: false });
       if (allPts.length >= 3) {
         const bounds = L.latLngBounds(allPts);
         map.fitBounds(bounds, { padding: [55, 55], maxZoom: 18 });
       }
     }, 120);
 
+    let rafResizeId: number | null = null;
     let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
       resizeObserver = new ResizeObserver(() => {
-        map.invalidateSize();
+        if (isCancelled) return;
+        if (rafResizeId !== null) cancelAnimationFrame(rafResizeId);
+        rafResizeId = requestAnimationFrame(() => {
+          if (isCancelled) return;
+          map.invalidateSize({ animate: false });
+        });
       });
       resizeObserver.observe(container);
     }
 
     return () => {
+      isCancelled = true;
       clearTimeout(resizeTimer);
+      if (rafResizeId !== null) cancelAnimationFrame(rafResizeId);
       resizeObserver?.disconnect();
+      map.off('error', handleQuietMapEvent);
+      map.off('locationerror', handleQuietMapEvent);
       map.remove();
       mapRef.current = null;
       tileLayerRef.current = null;
@@ -268,32 +319,89 @@ export default function InteractiveLandMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Ganti Tile Layer Satelit <-> Peta Jalan OpenStreetMap
+  // Ganti Tile Layer Satelit <-> Peta Jalan (Esri World Street Map + fallback otomatis ke World Topo Map)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
 
-    if (tileLayerRef.current) {
+    let isEffectActive = true;
+
+    if (tileLayerRef.current && map.hasLayer(tileLayerRef.current)) {
       map.removeLayer(tileLayerRef.current);
+      tileLayerRef.current = null;
     }
 
-    const nextTile =
-      baseLayer === 'satellite'
-        ? L.tileLayer(
-            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-            {
-              attribution: 'Citra Satelit Esri World Imagery',
-              maxZoom: 19,
-            }
-          )
-        : L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{y}/{x}.png', {
-            attribution: '&copy; OpenStreetMap',
-            maxZoom: 19,
-          });
+    const nextTile = createBaseTileLayer(baseLayer, useStreetFallback);
+
+    let streetErrorCount = 0;
+    const handleTileError = () => {
+      if (!isEffectActive) return;
+      if (
+        baseLayer === 'street' &&
+        !useStreetFallback &&
+        !hasTriggeredStreetFallbackRef.current
+      ) {
+        streetErrorCount += 1;
+        if (streetErrorCount >= 3) {
+          hasTriggeredStreetFallbackRef.current = true;
+          setUseStreetFallback(true);
+        }
+      }
+    };
+    const handleTileLoad = () => {
+      streetErrorCount = 0;
+    };
+
+    nextTile.on('tileerror', handleTileError);
+    if (baseLayer === 'street' && !useStreetFallback) {
+      nextTile.on('tileload', handleTileLoad);
+    }
 
     nextTile.addTo(map);
+    nextTile.bringToBack();
     tileLayerRef.current = nextTile;
-  }, [baseLayer]);
+
+    const rafId = requestAnimationFrame(() => {
+      if (!isEffectActive) return;
+      map.invalidateSize({ animate: false });
+    });
+
+    return () => {
+      isEffectActive = false;
+      cancelAnimationFrame(rafId);
+      nextTile.off('tileerror', handleTileError);
+      nextTile.off('tileload', handleTileLoad);
+      if (mapRef.current && mapRef.current.hasLayer(nextTile)) {
+        mapRef.current.removeLayer(nextTile);
+      }
+      if (tileLayerRef.current === nextTile) {
+        tileLayerRef.current = null;
+      }
+    };
+  }, [baseLayer, useStreetFallback]);
+
+  // Sinkronkan ukuran kanvas Leaflet saat mode tambah lahan, mode gambar, atau banner GPS berubah
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    let isEffectActive = true;
+
+    const rafId = requestAnimationFrame(() => {
+      if (!isEffectActive) return;
+      map.invalidateSize({ animate: false });
+    });
+    const timerId = setTimeout(() => {
+      if (!isEffectActive) return;
+      map.invalidateSize({ animate: false });
+    }, 120);
+
+    return () => {
+      isEffectActive = false;
+      cancelAnimationFrame(rafId);
+      clearTimeout(timerId);
+    };
+  }, [isAddingMode, drawMode, gpsStatus, baseLayer, saveError, mapHeightClass]);
 
   // Render semua lahan tersimpan di peta GPS + klik untuk memilih
   useEffect(() => {
@@ -575,7 +683,7 @@ export default function InteractiveLandMap({
                 onClick={() => handleSelectLocation(loc)}
                 className="h-9 px-3 rounded-xl bg-[#F5F7F5] hover:bg-[#EAECE8] text-xs font-medium text-[#173326] transition-colors"
               >
-                {loc.id === 'purwokerto' ? 'Purwokerto' : 'Tabanan'}
+                {loc.label.split(',')[0]}
               </button>
             ))}
 
@@ -664,7 +772,7 @@ export default function InteractiveLandMap({
       </div>
 
       {/* Kanvas Peta Satelit Besar Tertanam */}
-      <div className="relative w-full h-[380px] sm:h-[430px] lg:h-[460px] bg-[#E8EFE4]">
+      <div className={`relative w-full ${mapHeightClass} bg-[#E8EFE4]`}>
         <div ref={mapContainerRef} className="w-full h-full z-10" />
 
         {/* Legenda Ringkas di Pojok Bawah Kiri Peta */}

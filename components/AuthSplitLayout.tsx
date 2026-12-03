@@ -27,7 +27,7 @@ export default function AuthSplitLayout({ children }: AuthSplitLayoutProps) {
         />
 
         <div className="relative z-10 max-w-md text-center text-white flex flex-col items-center">
-          <BrandLogo size="lg" surface="dark" className="mb-5 backdrop-blur-md shadow-lg" />
+          <BrandLogo size="lg" surface="dark" className="mb-5" />
           <p className="text-white/85 text-[15px] leading-relaxed">
             Platform pemupukan presisi dan pemetaan lahan berbasis sensor IoT &amp; AI untuk pertanian modern Indonesia.
           </p>

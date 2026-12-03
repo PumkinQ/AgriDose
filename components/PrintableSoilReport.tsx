@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   SoilData,
   CropRecommendation,
@@ -74,15 +74,22 @@ export default function PrintableSoilReport({
     return 'Tinggi / Berlebih';
   };
 
-  const formattedDate = new Date(soilData.timestamp).toLocaleDateString('id-ID', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
-  const formattedTime = new Date(soilData.timestamp).toLocaleTimeString('id-ID', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const [formattedDateTime, setFormattedDateTime] = useState<string>('');
+
+  useEffect(() => {
+    const parsed = soilData.timestamp ? new Date(soilData.timestamp) : new Date();
+    const validDate = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+    const dateStr = validDate.toLocaleDateString('id-ID', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+    const timeStr = validDate.toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    setFormattedDateTime(`${dateStr}, ${timeStr} WIB`);
+  }, [soilData.timestamp]);
 
   return (
     <div className="hidden print:block w-full max-w-[210mm] mx-auto p-8 bg-white text-gray-900 font-sans print:m-0 print:p-6 text-[11pt] leading-normal">
@@ -129,10 +136,13 @@ export default function PrintableSoilReport({
           </div>
           <div>
             <span className="text-gray-500 block">Status &amp; Waktu Cek:</span>
-            <strong className="font-mono tabular-nums text-gray-900 font-semibold">
+            <strong
+              className="font-mono tabular-nums text-gray-900 font-semibold"
+              suppressHydrationWarning
+            >
               {checkStatus === 'BELUM_DICEK'
                 ? 'Belum Dicek Sensor'
-                : `${formattedDate}, ${formattedTime} WIB`}
+                : formattedDateTime || '—'}
             </strong>
           </div>
         </div>
@@ -254,9 +264,8 @@ export default function PrintableSoilReport({
             <div className="space-y-2">
               {fertility.recommendations.map((rec, idx) => (
                 <div key={idx} className="flex items-start gap-2 border-b border-gray-200 pb-2 last:border-b-0 last:pb-0">
-                  <span className={`font-bold px-2 py-0.5 rounded text-[10px] shrink-0 ${
-                    rec.type === 'tambah' ? 'bg-green-100 text-green-900 border border-green-300' : 'bg-red-100 text-red-900 border border-red-300'
-                  }`}>
+                  <span className={`font-bold px-2 py-0.5 rounded text-[10px] shrink-0 ${rec.type === 'tambah' ? 'bg-green-100 text-green-900 border border-green-300' : 'bg-red-100 text-red-900 border border-red-300'
+                    }`}>
                     {rec.type === 'tambah' ? 'PERLU DITAMBAH' : 'TUNDA / STOP'}
                   </span>
                   <div className="flex-1">

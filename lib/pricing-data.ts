@@ -51,7 +51,7 @@ export const PRICING_PLANS: PricingPlan[] = [
     badge: 'Paling Diminati',
     target: 'Kios Tani, Gapoktan, & BUMDes',
     priceDisplay: 'Rp 1.500.000',
-    periodDisplay: '/ 2 musim',
+    periodDisplay: '/ 1 Tahun',
     features: [
       'Sewa 1 unit sensor tanah IoT ESP32 (7-in-1)',
       'Sinkronisasi otomatis data sensor ke Web Pro',

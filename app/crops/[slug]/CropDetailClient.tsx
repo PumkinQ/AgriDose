@@ -609,7 +609,7 @@ export default function CropDetailClient({ crop }: Props) {
                       <span className="font-mono tabular-nums font-semibold text-[#1B4332]">
                         Rp 1.500.000
                       </span>{' '}
-                      / 2 musim) atau{' '}
+                      / 1 Tahun) atau{' '}
                       <strong className="text-[#173326]">Beli Putus IoT</strong> (
                       <span className="font-mono tabular-nums font-semibold text-[#704E22]">
                         Rp 2.200.000

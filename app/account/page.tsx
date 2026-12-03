@@ -418,11 +418,10 @@ export default function AccountPage() {
                   <button
                     type="button"
                     onClick={downgradeToFreeSimulation}
-                    className={`rounded-xl px-4 py-3 border text-left transition-all ${
-                      !isPro
-                        ? 'bg-[#1B4332] text-white border-[#1B4332]'
-                        : 'bg-[#F5F7F5] text-[#173326] border-transparent hover:border-[#1B4332]/25'
-                    }`}
+                    className={`rounded-xl px-4 py-3 border text-left transition-all ${!isPro
+                      ? 'bg-[#1B4332] text-white border-[#1B4332]'
+                      : 'bg-[#F5F7F5] text-[#173326] border-transparent hover:border-[#1B4332]/25'
+                      }`}
                   >
                     <div className="text-sm font-semibold">Paket Gratis</div>
                     <div className={`font-mono tabular-nums text-xs mt-0.5 ${!isPro ? 'text-white/80' : 'text-[#2A342E]/65'}`}>
@@ -433,26 +432,24 @@ export default function AccountPage() {
                   <button
                     type="button"
                     onClick={() => activateProTier('PRO_RENT_IOT')}
-                    className={`rounded-xl px-4 py-3 border text-left transition-all ${
-                      isPro && proTier === 'PRO_RENT_IOT'
-                        ? 'bg-[#1B4332] text-white border-[#1B4332]'
-                        : 'bg-[#F5F7F5] text-[#173326] border-transparent hover:border-[#1B4332]/25'
-                    }`}
+                    className={`rounded-xl px-4 py-3 border text-left transition-all ${isPro && proTier === 'PRO_RENT_IOT'
+                      ? 'bg-[#1B4332] text-white border-[#1B4332]'
+                      : 'bg-[#F5F7F5] text-[#173326] border-transparent hover:border-[#1B4332]/25'
+                      }`}
                   >
                     <div className="text-sm font-semibold">Mitra Pro: Sewa IoT</div>
                     <div className={`font-mono tabular-nums text-xs mt-0.5 ${isPro && proTier === 'PRO_RENT_IOT' ? 'text-white/80' : 'text-[#2A342E]/65'}`}>
-                      Rp 1.500.000 / 2 musim
+                      Rp 1.500.000 / 1 Tahun
                     </div>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => activateProTier('PRO_BUY_IOT')}
-                    className={`rounded-xl px-4 py-3 border text-left transition-all ${
-                      isPro && proTier === 'PRO_BUY_IOT'
-                        ? 'bg-[#1B4332] text-white border-[#1B4332]'
-                        : 'bg-[#F5F7F5] text-[#173326] border-transparent hover:border-[#1B4332]/25'
-                    }`}
+                    className={`rounded-xl px-4 py-3 border text-left transition-all ${isPro && proTier === 'PRO_BUY_IOT'
+                      ? 'bg-[#1B4332] text-white border-[#1B4332]'
+                      : 'bg-[#F5F7F5] text-[#173326] border-transparent hover:border-[#1B4332]/25'
+                      }`}
                   >
                     <div className="text-sm font-semibold">Mitra Pro: Beli Putus</div>
                     <div className={`font-mono tabular-nums text-xs mt-0.5 ${isPro && proTier === 'PRO_BUY_IOT' ? 'text-white/80' : 'text-[#2A342E]/65'}`}>
@@ -523,11 +520,10 @@ export default function AccountPage() {
                           key={preset.id}
                           type="button"
                           onClick={() => applyPreset(preset)}
-                          className={`px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors ${
-                            active
-                              ? 'bg-[#1B4332] text-white border-[#1B4332]'
-                              : 'bg-[#F5F7F5] text-[#173326] border-transparent hover:border-[#1B4332]/25'
-                          }`}
+                          className={`px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors ${active
+                            ? 'bg-[#1B4332] text-white border-[#1B4332]'
+                            : 'bg-[#F5F7F5] text-[#173326] border-transparent hover:border-[#1B4332]/25'
+                            }`}
                         >
                           {preset.name}
                         </button>
@@ -663,9 +659,8 @@ export default function AccountPage() {
                   </button>
                   {passwordToast && (
                     <span
-                      className={`text-sm font-medium ${
-                        passwordToast.ok ? 'text-[#1B4332]' : 'text-red-600'
-                      }`}
+                      className={`text-sm font-medium ${passwordToast.ok ? 'text-[#1B4332]' : 'text-red-600'
+                        }`}
                     >
                       {passwordToast.msg}
                     </span>

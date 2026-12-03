@@ -14,12 +14,6 @@ export const QUICK_LOCATIONS: GeocodeResult[] = [
     lat: -7.4244,
     lng: 109.2302,
   },
-  {
-    id: 'tabanan',
-    label: 'Tabanan, Subak Bali',
-    lat: -8.5413,
-    lng: 115.1252,
-  },
 ];
 
 export function mapWmoCodeToIndonesian(code: number): string {

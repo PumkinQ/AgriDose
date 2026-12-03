@@ -33,11 +33,11 @@ export default function DashboardSidebar({
     <aside className="hidden lg:flex print:hidden lg:w-64 lg:flex-col justify-between bg-[#153226] text-white p-5 shrink-0 lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto">
       <div>
         {/* Logo Agridose AI */}
-        <Link href="/" className="block mb-7">
+        <Link href="/" className="inline-flex items-center px-3.5 py-1.5 mb-5">
           <BrandLogo
             size="md"
             surface="dark"
-            className="w-full justify-center hover:bg-white transition-colors"
+            className="max-w-full"
           />
         </Link>
 
